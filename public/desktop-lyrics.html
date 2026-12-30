@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>GlassNote 桌面歌词</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      --size: 28px;
+      --spring: cubic-bezier(.22, 1.35, .38, 1);
+      margin: 0;
+      height: 100vh;
+      padding: 0 13px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      color: #fff;
+      cursor: grab;
+    }
+    body.dragging { cursor: grabbing; }
+
+    /* A transparent BrowserWindow has no desktop texture to sample. Keep the
+       contrast in the core, with a more transmissive bevel on either side. */
+    .glass {
+      border-radius: 999px;
+      background:
+        radial-gradient(ellipse 13px 58% at 0 47%, #b9f6ff4d, transparent),
+        radial-gradient(ellipse 14px 54% at 100% 56%, #eed8ff46, transparent),
+        radial-gradient(ellipse 30% 15% at 13% 0, #d3f6ff59, transparent),
+        radial-gradient(ellipse 32% 13% at 88% 100%, #c3d4ff54, transparent),
+        radial-gradient(ellipse 62% 48% at 18% -12%, #e1fcff57, transparent),
+        radial-gradient(ellipse 54% 44% at 80% 117%, #afbeff45, transparent),
+        linear-gradient(110deg, #acdbff1f, transparent 23% 76%, #d7b7ff14),
+        linear-gradient(#25344975, #0e192db5 26%, #111c30b8 69%, #202d467d);
+      box-shadow:
+        inset 0 1px 1px #ffffff67, inset 0 -1px 1px #c7daff52,
+        inset 0 0 5px #c2e8ff4d, inset 0 -4px 10px #b1d7ff12,
+        0 0 0 1px #07112840, 0 2px 3px #02081b38, 0 4px 5px -4px #00091e66;
+    }
+    /* Separate bands of reflection and dispersion follow the rounded ends. */
+    .glass::before, #lyric-glass::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 1.4px;
+      border-radius: inherit;
+      pointer-events: none;
+      background:
+        radial-gradient(90% 110% at 10% 0%, #fff 0%, #eeffffb5 13%, transparent 52%),
+        radial-gradient(80% 130% at 93% 100%, #ffffffeb, #d3dbff91 12%, transparent 54%),
+        linear-gradient(125deg, #b5fffed6, transparent 28% 60%, #e2cbff80);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    #lines {
+      isolation: isolate;
+      /* Measure the new verse independently of the morphing glass. */
+      flex: none;
+      width: max-content;
+      max-width: calc(100vw - 26px);
+      padding: clamp(8px, .36em, 10px) clamp(23px, .96em, 35px);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: center;
+      white-space: pre;
+      font-size: var(--size);
+      font-weight: 700;
+      line-height: 1.16;
+      letter-spacing: .012em;
+    }
+    #lyric-glass {
+      position: absolute;
+      top: calc(50% - 1px);
+      left: 50%;
+      translate: -50% -50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: max-content;
+      /* Leave the outside shadow room even at the spring's extremes. */
+      max-width: calc(100vw - 18px);
+      max-height: 114px;
+      overflow: clip;
+    }
+    body.moving #lyric-glass {
+      transition: max-height 270ms, top 270ms;
+      transition-timing-function: cubic-bezier(.2, .85, .22, 1);
+    }
+    #lyric-glass::after {
+      inset: 2px 3px;
+      padding: 1px 1.5px;
+      background:
+        radial-gradient(ellipse 60px 60% at 1% 70%, #78eaffb0, transparent),
+        radial-gradient(ellipse 60px 57% at 99% 28%, #ffcff491, transparent),
+        linear-gradient(166deg, #c1f7ff59, transparent 24% 77%, #aaaaff6e);
+    }
+    #track { overflow: clip; overflow-clip-margin: 4px; }
+    #track.scrolling {
+      mask-image: linear-gradient(90deg, var(--start) 0, black 16px calc(100% - 16px), var(--end) 100%);
+    }
+    #primary {
+      width: max-content;
+      margin-inline: auto;
+      filter: drop-shadow(0 1px 1px #081227ba) drop-shadow(0 1px 3px #050a1c6b);
+    }
+    .ink {
+      --edge: var(--progress, 0%);
+      background: linear-gradient(90deg, #83ffe0, #98f6ff calc(var(--edge) - .045em), white calc(var(--edge) + .045em));
+      background-clip: text;
+      color: transparent;
+    }
+    #secondary {
+      font-size: max(15px, .57em);
+      font-weight: 500;
+      line-height: 1.24;
+      color: #f1f6ff;
+      text-shadow: 0 1px 2px #030c20de, 0 1px 4px #02071c80;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #secondary:empty { display: none; }
+
+    /* Reserve room for the toolbar only during interaction. Even at 48px
+       the primary line keeps its full size in the 700 x 128 window. */
+    body:not(.locked):is(:hover, .dragging) #lines {
+      padding-block: clamp(5px, 15px - .21em, 10px);
+    }
+    body:not(.locked):is(:hover, .dragging) #lyric-glass {
+      top: calc(50% - 24px);
+      max-height: 72px;
+    }
+    body:not(.locked):is(:hover, .dragging) #secondary { display: none; }
+    #controls {
+      position: absolute;
+      bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 9px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px) scale(.98);
+      transition: opacity 150ms, transform 280ms var(--spring);
+    }
+    body:not(.locked):is(:hover, .dragging) #controls {
+      opacity: 1;
+      pointer-events: auto;
+      transform: none;
+    }
+    body.locked #controls { display: none; }
+    button, #handle {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      background:
+        radial-gradient(ellipse 90% 65% at 35% 0%, #ffffff36, transparent),
+        linear-gradient(145deg, #ffffff0c, #c4d7ff0a 55%, #c6eaff21);
+      box-shadow: inset 0 1px 1px #fff5, inset 0 -1px 1px #d5eeff26, 0 1px 3px #0313273b;
+      transition: background-color 140ms, box-shadow 160ms, transform 290ms var(--spring);
+    }
+    button:hover:not(:disabled) {
+      background-color: #e9f7ff30;
+      box-shadow: inset 0 1px 1px #fffc, inset 0 -1px 2px #adf8ff70, 0 2px 5px #060c2040;
+      transform: translateY(-1px) scale(1.07);
+    }
+    button:active:not(:disabled) { transform: scale(.91); transition-duration: 80ms; }
+    button:focus-visible { outline: 1px solid #d2efffe6; outline-offset: 2px; }
+    button:disabled { opacity: .38; cursor: default; }
+    #play {
+      color: #103537;
+      background-color: #a2f5e5;
+      background-image: linear-gradient(160deg, #ffffffeb, #d1fff628 54%, #44cabb39);
+      box-shadow: inset 0 1px 2px #fff, inset 0 -1px 2px #f1fffeaa, 0 1px 5px #03262961, 0 0 8px #7cffe338;
+    }
+    #play:hover { background-color: #74fada; }
+    #play.playing .play, #play:not(.playing) .pause { display: none; }
+    button[data-action="close"]:hover:not(:disabled) { background-color: #db405c; }
+    #handle { width: 22px; color: #dfedff; }
+    i { width: 1px; height: 17px; margin: 0 2px; background: linear-gradient(transparent, #ffffff5e, transparent); }
+    #font-size-readout {
+      position: absolute;
+      left: calc(100% + 7px);
+      padding: 6px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateX(-4px) scale(.96);
+      transition: opacity 140ms ease-out, transform 240ms var(--spring);
+    }
+    #font-size-readout[data-visible] { opacity: 1; transform: none; }
+    svg { width: 17px; height: 17px; fill: currentColor; pointer-events: none; }
+    .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+      button { transform: none !important; }
+    }
+    body:not(.moving) * { transition: none !important; }
+    body.reduced button { transform: none !important; }
+  </style>
+</head>
+<body class="locked">
+  <main id="lyric-glass" class="glass">
+    <div id="lines">
+      <div id="track"><div id="primary" class="ink">GlassNote</div></div>
+      <div id="secondary">播放音乐，跟随歌词</div>
+    </div>
+  </main>
+  <div id="controls" class="glass" role="toolbar" aria-label="桌面歌词">
+    <span id="handle" title="拖动桌面歌词"><svg viewBox="0 0 24 24"><path class="stroke" stroke-dasharray=".2 5.8" d="M9 6v13m6-13v13"/></svg></span>
+    <i></i>
+    <button data-action="previous" title="上一首"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zm14 0L8 12l11 7z"/></svg></button>
+    <button data-action="play-pause" id="play" title="播放"><svg viewBox="0 0 24 24"><path class="play" d="M7 4l13 8-13 8z"/><path class="pause" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+    <button data-action="next" title="下一首"><svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM5 5l11 7-11 7z"/></svg></button>
+    <i></i>
+    <button data-action="font-down" title="减小字号"><svg viewBox="0 0 24 24"><path class="stroke" d="M5 12h14"/></svg></button>
+    <button data-action="font-up" title="增大字号"><svg viewBox="0 0 24 24"><path class="stroke" d="M5 12h14M12 5v14"/></svg></button>
+    <output id="font-size-readout" class="glass" aria-live="polite" aria-label="歌词字号"></output>
+    <i></i>
+    <button data-action="lock" title="锁定并穿透鼠标，可在托盘解锁"><svg viewBox="0 0 24 24" class="stroke"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg></button>
+    <button data-action="close" title="关闭桌面歌词"><svg viewBox="0 0 24 24"><path class="stroke" d="M6 6l12 12M6 18L18 6"/></svg></button>
+  </div>
+  <script>
+    "use strict";
+    const api = window.desktopLyrics;
+    const lines = document.getElementById("lines");
+    const glass = document.getElementById("lyric-glass");
+    const track = document.getElementById("track");
+    const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+    const primary = document.getElementById("primary");
+    const secondary = document.getElementById("secondary");
+    const controls = document.getElementById("controls");
+    const play = document.getElementById("play");
+    const smaller = controls.querySelector('[data-action="font-down"]');
+    const larger = controls.querySelector('[data-action="font-up"]');
+    const fontReadout = document.getElementById("font-size-readout");
+    let drag;
+    let previousWords;
+    let lastTime;
+    let units = [];
+    let offset = 0;
+    let progress = 0;
+    let width = 0;
+    let viewport = 0;
+    let animation = 0;
+    let fontSize = 28;
+    let readoutTimer = 0;
+
+    function hideFontSize() {
+      clearTimeout(readoutTimer);
+      readoutTimer = 0;
+      fontReadout.removeAttribute("data-visible");
+    }
+    function showFontSize(size) {
+      hideFontSize();
+      fontReadout.textContent = size + "px";
+      fontReadout.setAttribute("data-visible", "");
+      readoutTimer = setTimeout(hideFontSize, 900);
+    }
+
+    function follow() {
+      const overflow = Math.max(0, width - viewport);
+      const next = Math.max(0, Math.min(overflow, width * progress - viewport / 2));
+      if (next !== offset) {
+        offset = next;
+        primary.style.transform = "translateX(" + (-offset) + "px)";
+      }
+      if (overflow) {
+        track.style.setProperty("--start", offset > 0 ? "transparent" : "black");
+        track.style.setProperty("--end", offset < overflow ? "transparent" : "black");
+      }
+    }
+    // The scroll viewport stays at the target size throughout a line change.
+    const observer = new ResizeObserver(() => {
+      width = primary.getBoundingClientRect().width;
+      viewport = track.getBoundingClientRect().width;
+      track.classList.toggle("scrolling", width > viewport);
+      follow();
+    });
+    observer.observe(track);
+    observer.observe(primary);
+
+    function fill(element, fraction) {
+      const value = (fraction * 100).toFixed(2) + "%";
+      if (element.style.getPropertyValue("--progress") !== value)
+        element.style.setProperty("--progress", value);
+    }
+    function paint(words, position, fraction) {
+      let advancing = false;
+      if (words?.length) {
+        let sung = 0;
+        let total = 0;
+        words.forEach(({ start, duration }, i) => {
+          const ratio = position < start ? 0 : position >= start + duration ? 1 : (position - start) / duration;
+          const unit = units[i];
+          if (unit.ratio !== ratio) {
+            unit.ratio = ratio;
+            fill(unit.span, ratio);
+          }
+          if (position >= start && ratio < 1) advancing = true;
+          sung += unit.width * ratio;
+          total += unit.width;
+        });
+        progress = sung / Math.max(1, total);
+      } else {
+        progress = fraction;
+        fill(primary, progress);
+        advancing = progress < 1;
+      }
+      follow();
+      return advancing;
+    }
+    function enterLine(from) {
+      // Animate the actual outline so the end caps stay round. A rapid cut
+      // starts at the current visible size, even halfway through a rebound.
+      for (const effect of glass.getAnimations({ subtree: true })) {
+        if (!(effect instanceof CSSTransition)) effect.cancel();
+      }
+      const { width, height } = lines.getBoundingClientRect();
+      const shape = (x, y, offset) => ({
+        width: Math.min(innerWidth - 18, width * x) + "px",
+        height: Math.min(114, height * y) + "px",
+        offset, easing: "ease-in-out",
+      });
+      const duration = 320;
+      glass.animate([
+        { width: from.width + "px", height: from.height + "px", easing: "cubic-bezier(.24,.68,.38,1)" },
+        shape(1.045, .90, .32),
+        shape(.975, 1.09, .61),
+        shape(1.008, .98, .82),
+        shape(1, 1, 1),
+      ], { duration });
+      // One uniform reflection across the inset rim, independent of playback.
+      glass.animate([
+        { backgroundColor: "transparent", easing: "ease-out" },
+        { backgroundColor: "#defaff80", offset: .32, easing: "ease-in-out" },
+        { backgroundColor: "transparent" },
+      ], { duration, pseudoElement: "::after" });
+      lines.animate([
+        { transform: "translateY(min(.55em, 16px)) scaleY(.74)", opacity: .08, filter: "blur(3px)", easing: "ease-out" },
+        { transform: "translateY(min(.16em, 4px)) scaleY(.89)", opacity: .78, filter: "blur(1px)", offset: .3, easing: "ease-out" },
+        { transform: "translateY(-.065em) scaleY(1.01)", opacity: 1, filter: "blur(0)", offset: .62, easing: "ease-in-out" },
+        { transform: "none", opacity: 1, filter: "none" },
+      ], { duration });
+    }
+    function stopMotion() {
+      cancelAnimationFrame(animation);
+      lastTime = undefined;
+      if (!document.body.classList.contains("moving")) return;
+      document.body.classList.remove("moving");
+      // Chromium can freeze in-flight CSS transitions when the native
+      // overlay hides, even after the transition rule has been removed.
+      for (const effect of document.getAnimations()) effect.cancel();
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        stopMotion();
+        hideFontSize();
+      }
+    });
+    motionQuery.addEventListener("change", () => {
+      if (motionQuery.matches) stopMotion();
+    });
+
+    api.onUpdate(({ text, secondary: sub, words, position, playing, fontSize: nextFontSize, progress: fraction, duration, reduceMotion }) => {
+      // A different timing map or word split can still display the same line.
+      const regrouped = words?.length && (previousWords?.length !== words.length ||
+        words.some((word, i) => word.text !== previousWords[i].text));
+      const changed = words?.length
+        ? regrouped && words.map(word => word.text).join("") !== primary.textContent
+        : (text || "GlassNote") !== primary.textContent;
+      const time = words?.length ? position : fraction;
+      const moving = playing && duration > 0 && !reduceMotion && !motionQuery.matches && !document.hidden;
+      const stalled = !changed && lastTime === time;
+      if (moving && !stalled) {
+        cancelAnimationFrame(animation);
+        document.body.classList.add("moving");
+      } else stopMotion();
+      if (moving) lastTime = time;
+      const from = moving && changed ? glass.getBoundingClientRect() : null;
+      const resized = document.body.style.getPropertyValue("--size") !== nextFontSize + "px";
+      fontSize = nextFontSize;
+      if (resized && fontReadout.hasAttribute("data-visible")) fontReadout.textContent = fontSize + "px";
+      document.body.classList.toggle("reduced", reduceMotion);
+      if (resized) document.body.style.setProperty("--size", fontSize + "px");
+      smaller.disabled = fontSize <= 18;
+      larger.disabled = fontSize >= 48;
+      play.classList.toggle("playing", playing);
+      const label = playing ? "暂停" : "播放";
+      if (play.title !== label) play.title = label;
+      if (secondary.textContent !== sub) secondary.textContent = sub;
+      primary.classList.toggle("ink", !words?.length);
+      if (words?.length) {
+        if (regrouped) {
+          primary.replaceChildren(...words.map(({ text }) => {
+            const span = document.createElement("span");
+            span.className = "ink";
+            span.textContent = text;
+            return span;
+          }));
+        }
+        // Scroll mixed scripts according to their actual glyph widths.
+        if (regrouped || resized) units = Array.from(primary.children, span => ({
+          span, width: span.getBoundingClientRect().width,
+        }));
+      } else {
+        if (previousWords?.length || changed) primary.textContent = text || "GlassNote";
+        units = [];
+      }
+      previousWords = words;
+      const advancing = paint(words, position, fraction);
+      if (from) enterLine(from);
+      // Locked windows still sing. Stop on a word gap, end of line, or
+      // missing media timeupdate instead of running a free-standing clock.
+      if (!moving || !advancing || stalled) return;
+      const received = performance.now();
+      const tick = now => {
+        const elapsed = Math.max(0, (now - received) / 1000);
+        if (elapsed > .4 || document.hidden || motionQuery.matches) return;
+        if (paint(words, position + elapsed, Math.min(1, fraction + elapsed / duration)))
+          animation = requestAnimationFrame(tick);
+      };
+      animation = requestAnimationFrame(tick);
+    });
+
+    controls.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button || button.disabled || document.body.classList.contains("locked")) return;
+      const action = button.dataset.action;
+      if (action === "font-down" || action === "font-up") {
+        fontSize = Math.min(48, Math.max(18, fontSize + (action === "font-up" ? 2 : -2)));
+        showFontSize(fontSize);
+      }
+      api.command(action);
+    });
+    document.body.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || event.target.closest("button") || document.body.classList.contains("locked")) return;
+      document.body.setPointerCapture(event.pointerId);
+      drag = event.pointerId;
+      document.body.classList.add("dragging");
+      api.dragStart();
+    });
+    document.body.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== drag) return;
+      api.dragMove();
+    });
+    function stopDrag() {
+      if (drag == null) return;
+      drag = null;
+      document.body.classList.remove("dragging");
+      api.dragEnd();
+    }
+    document.body.addEventListener("pointerup", stopDrag);
+    document.body.addEventListener("pointercancel", stopDrag);
+    document.body.addEventListener("lostpointercapture", stopDrag);
+    api.onState(({ locked }) => {
+      if (locked) {
+        stopDrag();
+        hideFontSize();
+      }
+      document.body.classList.toggle("locked", locked);
+    });
+  </script>
+</body>
+</html>

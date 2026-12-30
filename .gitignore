@@ -1,0 +1,8 @@
+node_modules/
+dist/
+release/
+test-results/
+*.log
+[.]ego-glass-review*.mjs
+SESSION[-]HANDOFF.md
+.env*

@@ -1,0 +1,392 @@
+/* The immersive field continues behind the window controls as one surface. */
+.app-shell.immersive-open > .titlebar {
+  background: transparent;
+  --glass-base: #282326;
+  color: #fff;
+  --text: #fff;
+  --secondary: #ffffffb5;
+  --muted: #ffffff88;
+  --surface-hover: #ffffff18;
+}
+/* Keep the player's geometry unchanged throughout the slide out. */
+.app-shell .immersive-player {
+  inset: 0;
+  padding-top: var(--titlebar-height);
+}
+.app-shell.is-fullscreen .immersive-player { padding-top: 0; }
+.sidebar-resizer {
+  position: absolute;
+  top: var(--titlebar-height);
+  bottom: 8px;
+  left: calc(var(--sidebar-width) + 4px);
+  width: 9px;
+  z-index: 9;
+  cursor: col-resize;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+.is-fullscreen .sidebar-resizer { top: 0; }
+.sidebar-resizer::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: 4px;
+  opacity: 0;
+  background: var(--accent);
+  transition: opacity 150ms;
+}
+.sidebar-resizer:hover::after, .sidebar-resizer:focus-visible::after,
+[data-sidebar-resizing] .sidebar-resizer::after { opacity: .6; }
+[data-sidebar-resizing], [data-sidebar-resizing] * { cursor: col-resize !important; user-select: none !important; }
+.sidebar .account-button strong { max-width: none; }
+.sidebar .account-button > span { flex: 1; overflow: hidden; }
+.sidebar .account-button small { overflow: hidden; text-overflow: ellipsis; }
+/* Retain room for the spring, excluding the transparent WebGL shadow
+   padding from the dialog's scrollable width. */
+.settings-scroll :is(.theme-options, .material-options, .glass-presets) {
+  overflow: clip;
+  overflow-clip-margin: 16px;
+}
+.material-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.material-options > button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 14px;
+  align-content: start; align-items: center; gap: 7px 6px; text-align: left;
+  min-width: 0; padding: 12px 10px; border: 1px solid var(--line);
+  border-radius: var(--radius-row); corner-shape: var(--corner-curve);
+  background: var(--surface); color: var(--secondary);
+}
+.material-options > button.selected { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+.material-options > button.selected > svg { color: var(--accent); }
+.material-options strong {
+  display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  color: var(--text); font-size: calc(var(--type-scale, 1) * 12px);
+}
+.material-options strong span {
+  color: var(--accent); background: var(--accent-soft); padding: 2px 5px;
+  border-radius: 999px; font-size: calc(var(--type-scale, 1) * 9px); line-height: 1.25;
+}
+.material-options small {
+  grid-column: 1 / -1; font-size: calc(var(--type-scale, 1) * 10.5px);
+  color: var(--secondary); line-height: 1.5;
+}
+.font-scale-host:not(.liquid-range-host) { display: contents; }
+.font-scale-host.liquid-range-host { height: 32px; }
+@media (max-height: 740px) {
+  /* Make room for the fade without pushing presets below the fold at 130%. */
+  .settings-modal .settings-scroll:has(.material-options) > h4 { margin: 13px 0 7px; }
+  .settings-modal .settings-scroll:has(.material-options) > .settings-intro { margin-bottom: 13px; }
+  .settings-modal .theme-options { margin-bottom: 13px; }
+}
+.glass-presets {
+  display: grid; grid-template-columns: 1fr repeat(3, minmax(72px, 88px));
+  align-items: center; gap: 8px; margin-top: 12px; font-size: calc(var(--type-scale) * 12px);
+}
+.glass-presets > button {
+  display: flex; justify-content: center; align-items: center; gap: 5px;
+  min-height: 32px; border-radius: var(--radius-pill); border: 1px solid var(--line);
+  font-size: inherit; background: var(--surface); color: var(--secondary);
+}
+.glass-presets > button[aria-pressed="true"] {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600;
+}
+.glass-preview {
+  position: relative;
+  overflow: hidden;
+  height: 72px;
+  margin-top: 10px;
+  border-radius: var(--radius-menu);
+  corner-shape: var(--corner-curve);
+  pointer-events: none;
+  background: linear-gradient(110deg, #2c487a, #6c61ac 32%, #ce6a91 70%, #ffad77);
+}
+.glass-preview > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: .8;
+}
+.glass-preview-lens {
+  position: absolute;
+  inset: 10px 22%;
+  border-radius: var(--radius-pill);
+  background: #ffffff26;
+  box-shadow: inset 0 0 0 1px #ffffff94;
+  backdrop-filter: blur(var(--player-blur));
+}
+.home-heading .icon-button:disabled { opacity: .65; }
+.recommendation-status { max-width: 65%; text-align: right; }
+
+/* Keep small labels readable on the pale list stripes and translucent sheets. */
+:root[data-theme="light"] .main-region :is(.track-list, .queue-panel, .search-form, .search-tabs) {
+  --secondary: #596273;
+  --muted: #626c7d;
+}
+.main-region :is(.track-row.is-current .track-name, .queue-row.is-current .queue-track strong) {
+  color: light-dark(#b71935, #ff8294);
+}
+.search-form > .icon-button {
+  width: 32px;
+  height: 32px;
+}
+.main-region .track-row:focus-visible {
+  outline-offset: -2px;
+}
+.queue-panel .panel-heading:focus-visible {
+  outline-offset: -4px;
+}
+
+/* The heading and close button already occupy the fixed first grid row.
+   Keep the divider outside the scroll mask so it stays sharp. */
+.settings-content::after {
+  content: "";
+  grid-area: 2 / 1 / 3 / -1;
+  align-self: start;
+  height: 1px;
+  margin: 9px 24px 0 31px;
+  background: light-dark(#14182618, #ffffff1a);
+  pointer-events: none;
+}
+.settings-content > .settings-scroll {
+  grid-row: 2;
+  padding-top: 16px;
+  scroll-padding-block: 20px;
+  mask-image: linear-gradient(transparent 2px, #000 16px);
+}
+
+/* The lyrics-position reset is a secondary action within its own row. */
+.settings-modal .settings-row > button.text-link.accent {
+  padding: 6px 14px;
+  border: 1px solid light-dark(#14182624, #ffffff26);
+  border-radius: 999px;
+  background: light-dark(#ffffffb8, #ffffff0d);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 light-dark(#ffffff, #ffffff12);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+.settings-modal .settings-row > button.text-link.accent:enabled:hover {
+  background: light-dark(#ffffff, #ffffff18);
+  border-color: light-dark(#14182638, #ffffff3d);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+:root[data-theme="light"][data-material-theme$="liquid"] .app-shell:not(.immersive-open) .toast {
+  --toast-surface: #f8fafde8;
+  --toast-rim: #ffffff;
+  --toast-light: #ffffff;
+  --toast-ink: #272d38;
+  box-shadow: 0 0 0 1px #1418261a, inset 0 1px 0 #ffffff, 0 10px 28px #18203a20;
+}
+
+/* Use the document material so the menu portalled to body shares the palette.
+   light-dark() follows the color-scheme set by the app, including manual themes. */
+:root[data-material-theme$="liquid"] {
+  --sheet-line: light-dark(#1418261a, #ffffff1a);
+  --sheet-highlight: light-dark(#fff, #ffffff1c);
+  --sheet-fill: light-dark(#f8fafde8, #1c1e26e8);
+  --sheet-control: light-dark(#ffffffcc, #ffffff14);
+  --sheet-hover: light-dark(#fff, #ffffff20);
+
+  & .settings-modal,
+  & .search-form {
+    background: var(--sheet-fill);
+    backdrop-filter: blur(28px) saturate(1.4);
+    border-color: transparent;
+  }
+  & .settings-modal {
+    box-shadow: inset 0 1px var(--sheet-highlight), 0 0 0 1px light-dark(#1418261a, #ffffff16),
+      0 24px 64px light-dark(#18203a24, #00000066);
+  }
+  & .settings-sidebar {
+    background: light-dark(#eef2f8a8, #151720a8);
+    border-right-color: var(--sheet-line);
+  }
+  & .settings-account,
+  & :is(.theme-options, .material-options, .glass-presets) > button {
+    background: light-dark(#ffffffd8, #ffffff0b);
+    border-color: light-dark(#14182618, #ffffff1a);
+    box-shadow: inset 0 1px var(--sheet-highlight), 0 2px 5px light-dark(#18203a06, #00000014);
+  }
+  & :is(.theme-options, .material-options, .glass-presets) > button {
+    transition: background-color 150ms, box-shadow 150ms, color 150ms;
+  }
+  & :is(.theme-options, .material-options, .glass-presets) > button:hover {
+    color: var(--text);
+    background-color: var(--sheet-hover);
+    box-shadow: inset 0 1px var(--sheet-highlight), 0 3px 9px light-dark(#18203a14, #00000024);
+  }
+  /* The native border is visible until the lens draws its own edge. */
+  & :is(.theme-options, .material-options, .glass-presets) > button:is(.selected, [aria-pressed="true"]) {
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 10%, var(--sheet-fill));
+    --glass-edge-color: var(--accent);
+    border-color: var(--glass-edge-color);
+    box-shadow: 0 2px 5px light-dark(#18203a06, #00000014);
+  }
+
+  & .search-form {
+    box-shadow: inset 0 1px var(--sheet-highlight), 0 0 0 1px var(--sheet-line),
+      0 6px 18px light-dark(#14243c0e, #00000024);
+  }
+  & .search-form:has(> input:focus) {
+    outline: 2px solid var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  & .quality-select-trigger {
+    color: var(--text);
+  }
+  & .quality-select-trigger:not([data-glass-ready]) {
+    background: var(--sheet-control);
+    border-color: var(--sheet-line);
+    box-shadow: inset 0 1px 0 var(--sheet-highlight), 0 2px 5px light-dark(#18203a0a, #00000018);
+    transition: background-color 150ms, border-color 150ms, box-shadow 150ms, color 150ms;
+  }
+  & .quality-select-trigger:not([data-glass-ready]):is(:hover, [aria-expanded="true"]) {
+    background: var(--sheet-hover);
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--sheet-line));
+  }
+  /* Only paint options here: the ready popover keeps its single WebGL base. */
+  & .quality-select-menu .quality-select-option {
+    color: light-dark(#272d38, #f4f5f8);
+    transition: background-color 150ms, box-shadow 150ms, color 150ms;
+  }
+  & .quality-select-menu .quality-select-option:is(:hover, [data-active="true"]) {
+    background: light-dark(#18203a0c, #ffffff16);
+    box-shadow: inset 0 0 0 1px light-dark(#18203a0a, #ffffff10);
+  }
+  & .quality-select-menu .quality-select-option[aria-selected="true"] {
+    color: light-dark(#b71935, #ff8a9b);
+    background: light-dark(#e72c4615, #ff72871f);
+    box-shadow: inset 0 0 0 1px light-dark(#e72c461a, #ff728726);
+  }
+  & .quality-select-menu .quality-select-option[aria-selected="true"]:is(:hover, [data-active="true"]) {
+    background: light-dark(#e72c4621, #ff728730);
+  }
+  & .quality-select-menu .quality-select-option > svg { color: inherit; }
+  & .search-tabs > button.selected {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  & .search-submit,
+  & .detail-hero .page-actions > :is(.secondary-button, .icon-button) {
+    color: var(--text);
+    background: var(--sheet-control);
+    border: 1px solid var(--sheet-line);
+    box-shadow: inset 0 1px var(--sheet-highlight), 0 2px 5px light-dark(#18203a0a, #00000018);
+  }
+  & .detail-hero .page-actions > .icon-button {
+    width: 34px;
+    height: 34px;
+  }
+  & .search-submit:enabled:hover,
+  & .detail-hero .page-actions > :is(.secondary-button, .icon-button):enabled:hover {
+    color: var(--accent);
+    background: var(--sheet-hover);
+  }
+  & .detail-hero > .artwork:not(.artist-cover) {
+    box-shadow: 0 2px 6px #18203a10, 0 14px 36px #18203a26;
+  }
+  &[data-theme="dark"] .detail-hero > .artwork:not(.artist-cover) {
+    box-shadow: 0 2px 6px #00000026, 0 18px 44px #00000055;
+  }
+
+  & .track-row {
+    border-bottom-color: transparent;
+  }
+  & .track-row:nth-child(odd):not(:hover, .is-current) {
+    background: light-dark(#ffffff66, #ffffff06);
+  }
+  & .track-row:hover {
+    background: light-dark(#ffffffb8, #ffffff0e);
+    box-shadow: inset 0 0 0 1px var(--sheet-line);
+  }
+  & .track-list .track-row.is-current {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+  & .track-list .track-row.is-current:hover {
+    background: color-mix(in srgb, var(--accent) 13%, var(--sheet-control));
+  }
+
+  /* Leave the page's reserved column and the dock clearance unchanged. */
+  & .inspector {
+    right: 8px;
+    width: calc(var(--inspector-width) - 8px);
+    border: 1px solid light-dark(#ffffffdf, #ffffff1f);
+    background: light-dark(#ffffff60, #1d1f2970);
+    backdrop-filter: blur(18px) saturate(1.25);
+    box-shadow: inset 0 1px var(--sheet-highlight), 0 0 0 1px light-dark(#14182620, #00000033),
+      0 1px 3px light-dark(#14243c10, #00000016), 0 6px 18px light-dark(#14243c0e, #00000026);
+  }
+  & .inspector .panel-heading {
+    border-bottom: 1px solid var(--sheet-line);
+    background: light-dark(#ffffff30, #ffffff04);
+  }
+  & .inspector .panel-heading .icon-button {
+    background: var(--sheet-control);
+    border: 1px solid var(--sheet-line);
+  }
+  & .inspector .queue-scroll {
+    padding: 8px 9px 20px;
+    scroll-padding-block: 8px 20px;
+    mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  }
+  & .inspector :is(.queue-scroll, .lyrics-scroll) {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+  }
+
+  /* Size both arcs before the lens mounts. The item is one line with 9px
+     vertical padding, inset 6px from the outer rim at every type scale. */
+  & .context-menu {
+    --menu-accent: light-dark(#a61131, #ffadba);
+    border-radius: calc(15px + .725rem);
+    corner-shape: round;
+  }
+  & .context-menu:not([data-glass-ready])::before {
+    background: var(--sheet-fill);
+    box-shadow: inset 0 0 0 1px var(--sheet-highlight);
+  }
+  /* The single WebGL canvas owns the whole rim. Light only the item
+     beneath the pointer, leaving its icon and text on their original pixels. */
+  & .context-menu > button {
+    border-radius: var(--radius-pill);
+    corner-shape: round;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
+  }
+  & .context-menu > button > svg {
+    color: light-dark(#555d6a, #c6cbd6);
+    transition: color 120ms ease;
+  }
+  & .context-menu > button.remove-local,
+  & .context-menu > button:is(:hover, :focus-visible, .remove-local) > svg {
+    color: var(--menu-accent);
+  }
+  & .context-menu > button:is(:hover, :focus-visible) {
+    background-color: light-dark(#ffffff9c, #ffffff1c);
+    box-shadow: inset 0 1px 1px light-dark(#fff, #ffffff38),
+      inset 0 -1px 1px light-dark(#8291b024, #ffffff10), 0 2px 7px #0c122216;
+  }
+  & .context-menu > button:active:not(:disabled) {
+    filter: none;
+    background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  & .context-menu > button:focus-visible {
+    outline: 2px solid light-dark(#536079, #c2cfea);
+    outline-offset: -2px;
+  }
+  & :is(.settings-modal, .detail-hero, .track-list, .inspector, .search-form, .search-tabs) button:focus-visible,
+  & .settings-modal .liquid-range-host:has(> input:focus-visible),
+  & .track-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  & :is(.track-row, .track-artist button, .inspector .queue-track):focus-visible {
+    outline-offset: -2px;
+  }
+}

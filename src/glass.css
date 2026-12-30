@@ -1,0 +1,49 @@
+.context-menu {
+  position: fixed;
+  z-index: 60;
+  isolation: isolate;
+  min-width: min(216px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border-radius: var(--radius-menu);
+  corner-shape: var(--corner-curve);
+  box-shadow: 0 12px 36px #09091230, 0 2px 6px #08081816;
+  animation: actions-in 180ms var(--ease-out);
+}
+.context-menu:focus { outline: none; }
+.context-menu::before {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: linear-gradient(165deg, #ffffff0a, transparent 55%), var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px #ffffff36;
+  backdrop-filter: saturate(1.4) blur(22px);
+}
+.context-menu > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 9px 12px;
+  gap: 12px;
+  line-height: 1.45;
+  border-radius: var(--radius-control);
+  corner-shape: var(--corner-curve);
+  font-size: calc(13px * var(--type-scale));
+  transition: background-color 110ms ease, color 110ms ease;
+}
+.context-menu > button > svg { color: var(--secondary); }
+.context-menu > button.remove-local { margin-top: 6px; color: var(--accent); }
+.context-menu > button:is(:hover, :focus-visible) {
+  outline-offset: -2px;
+  background-color: var(--accent-soft);
+}
+.context-menu > button:is(:hover, :focus-visible, .remove-local) svg { color: var(--accent); }
+.context-menu > button:active { background-color: color-mix(in srgb, var(--accent) 20%, transparent); }
+.context-menu.is-closing { pointer-events: none; animation: actions-out 150ms var(--ease-out) forwards; }
+@keyframes actions-in { from { opacity: 0; transform: translateY(-4px) scale(.94); } }
+@keyframes actions-out { to { opacity: 0; transform: translateY(2px) scale(.97); } }
+.immersive-chrome .icon-button { border-radius: 50%; }
+.immersive-chrome .icon-button:hover:not(:disabled) { background: #ffffff16; color: white; }

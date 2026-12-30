@@ -1,0 +1,58 @@
+{
+  "name": "glassnote-windows",
+  "version": "0.1.4",
+  "private": true,
+  "description": "GlassNote — A Liquid Glass NetEase Cloud Music desktop player for Windows",
+  "author": "Aluokaking & contributors",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aluokaking/glassnote"
+  },
+  "homepage": "https://github.com/Aluokaking/glassnote",
+  "bugs": {
+    "url": "https://github.com/Aluokaking/glassnote/issues"
+  },
+  "main": "main/index.cjs",
+  "build": {
+    "extends": "./electron-builder.yml",
+    "electronLanguages": ["zh-CN", "en-US"],
+    "files": ["!node_modules/{lucide-react,react,react-dom,scheduler}/**/*"]
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "test:shell": "node tests/electron-smoke.cjs",
+    "test:renderer": "node tests/renderer-regressions.cjs",
+    "test:ui": "node tests/ui-smoke.cjs",
+    "test:visual": "node tests/visual-regressions.cjs",
+    "test:glass": "node tests/glass-regressions.cjs",
+    "test:liquid": "node tests/liquid-theme-regressions.cjs",
+    "test:hover-liquid": "node tests/hover-liquid.cjs",
+    "test:scroll": "node tests/track-scroll.cjs && node tests/track-scroll.cjs --dark",
+    "test:refresh": "node tests/home-refresh-renderer.cjs",
+    "test:windows": "node tests/windows-package.cjs",
+    "test:startup": "node tests/windows-startup.cjs",
+    "install:desktop": "powershell.exe -NoProfile -File tools/install-desktop.ps1",
+    "package": "npm run build && electron-builder --win --dir",
+    "dist": "npm run build && electron-builder --win portable --x64 --publish never"
+  },
+  "dependencies": {
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12",
+    "playwright": "^1.58.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.3.0"
+  }
+}

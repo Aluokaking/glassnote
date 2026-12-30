@@ -1,0 +1,400 @@
+/* Immersive lyrics share the album palette with the canvas and glass. */
+.immersive-player {
+  background: var(--cover-ground, #1a191f);
+}
+
+.immersive-player .immersive-shade {
+  background: linear-gradient(175deg, #07091218, transparent 32%, #07091220 70%, #0709124d);
+}
+
+.immersive-player .big-artwork {
+  box-shadow:
+    0 24px 54px var(--cover-shadow, #00000075),
+    0 0 0 1px var(--cover-rim-hairline, #ffffff1f),
+    0 0 46px -14px var(--cover-glow, #ffffff1f);
+}
+
+.lyrics-wrap > .lyrics-right-tools {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lyrics-right-tools > .lyrics-quick-toggles {
+  position: static;
+}
+
+.lyric-stage-focus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  font-size: calc(var(--type-scale, 1) * 11px);
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid var(--cover-rim, #ffffff28);
+  color: #ffffffde;
+  background: linear-gradient(155deg, #ffffff18, #ffffff06 52%, #0c0e1624);
+  box-shadow:
+    inset 0 1px 0 #ffffff30,
+    inset 0 0 0 1px #ffffff10,
+    0 0 0 1px #080a1224,
+    0 2px 8px #0608121a;
+}
+
+.lyric-stage-focus-btn:hover {
+  background: linear-gradient(155deg, #ffffff28, #ffffff12 62%, #0c0e161c);
+  border-color: color-mix(in srgb, var(--cover-accent, #fff) 44%, #ffffff30);
+  color: #fff;
+}
+
+.lyric-stage-focus-btn svg {
+  color: var(--cover-accent, #ffffffd8);
+}
+
+.lyric-stage-focus-btn.active {
+  color: #ffffff;
+  border-color: color-mix(in srgb, var(--cover-accent, #fff) 54%, #ffffff40);
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--cover-accent, #fff) 24%, #ffffff1e),
+    color-mix(in srgb, var(--cover-ground, #1a191f) 38%, #ffffff0a)
+  );
+  box-shadow:
+    inset 0 1px 0 #ffffff48,
+    0 0 14px -4px var(--cover-glow, #ffffff28),
+    0 3px 10px #06081228;
+}
+
+.lyric-copy {
+  display: block;
+}
+
+.immersive-lyrics .lyrics-scroll {
+  padding: 0 14px;
+  overflow-anchor: none;
+  anchor-scope: --current-lyric;
+  isolation: isolate;
+  mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent);
+}
+
+.lyrics-scroll .lyrics-spacer:last-child {
+  height: calc(100% - var(--lyrics-focus, 40%));
+}
+
+.immersive-lyrics .lyric-line {
+  position: relative;
+  z-index: 1;
+  --lit: #fff;
+  --dim: #ffffff7d;
+  font-size: calc(var(--type-scale, 1) * clamp(23px, 4.6cqi + 7px, 56px));
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.4;
+  margin-bottom: 0.3em;
+  padding: 0;
+  color: white;
+  opacity: max(0.28, calc(0.69 - var(--distance, 1) * 0.115));
+  transition: opacity 240ms ease;
+}
+
+.immersive-lyrics .lyric-line.passed {
+  opacity: max(0.24, calc(0.57 - var(--distance, 1) * 0.115));
+}
+
+.immersive-lyrics .lyrics-scroll[data-browsing] .lyric-line {
+  opacity: 0.72;
+}
+
+.immersive-lyrics .lyrics-scroll .lyric-line:is(.focused, :hover, :focus-visible) {
+  opacity: 1;
+}
+
+/* Every row has identical insets. Changing the cue never changes a line break.
+   One lens follows the text box, including annotations and wrapped lines. */
+.immersive-lyrics .lyric-copy {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.4em 0.78em 0.46em;
+  overflow-wrap: anywhere;
+}
+
+.immersive-lyrics .focused .lyric-copy {
+  anchor-name: --current-lyric;
+}
+
+.lyric-bubble {
+  --glass-tint: var(--cover-ground, #171e2b);
+  /* The lens keeps spare canvas space for growth. Exclude it from scrolling. */
+  overflow: clip;
+  overflow-clip-margin: 13px;
+  position: absolute;
+  position-anchor: --current-lyric;
+  top: anchor(top);
+  left: anchor(left);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  border-radius: clamp(34px, 8.25cqi, 74px);
+  corner-shape: var(--corner-curve);
+  pointer-events: none;
+  z-index: 0;
+  background: #ffffff18;
+  box-shadow:
+    inset 0 1px 0 #ffffff68,
+    inset 0 0 0 1px #ffffff36,
+    inset 0 -2px 5px #ffffff14,
+    0 6px 14px -6px #06081844;
+  backdrop-filter: blur(calc(8px + var(--player-blur, 4px))) saturate(1.25);
+}
+
+.immersive-lyrics :is(.lyric-translation, .lyric-romanization) {
+  font-size: clamp(14px, 0.48em, 24px);
+  font-weight: 450;
+  line-height: 1.55;
+  margin-top: 0.44em;
+  color: #ffffffcf;
+  opacity: 1;
+  text-wrap: balance;
+}
+
+.immersive-lyrics .lyric-romanization {
+  color: color-mix(in srgb, white 82%, var(--cover-accent, white) 18%);
+  font-size: clamp(13px, 0.43em, 22px);
+}
+
+.immersive-lyrics .lyric-original {
+  text-wrap: pretty;
+  line-break: strict;
+}
+
+/* A single moving edge follows media time. Even the unlit part stays readable.
+   Keep the same inline formatting before, during and after each cue. */
+.immersive-lyrics .lyric-unit {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+
+.immersive-lyrics .focused .lyric-unit {
+  /* The same narrow feather for a single kana and a long English word. */
+  --edge: var(--word-progress, 0%);
+  background: linear-gradient(90deg, var(--lit) calc(var(--edge) - 0.09em),
+    var(--dim) calc(var(--edge) + 0.09em));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.immersive-lyrics .focused .lyric-unit:is(.sung, .upcoming) {
+  background: none;
+  -webkit-text-fill-color: var(--lit);
+}
+.immersive-lyrics .focused .lyric-unit.upcoming {
+  -webkit-text-fill-color: var(--dim);
+}
+
+.immersive-lyrics .focused .lyric-unit.singing {
+  filter: none;
+}
+
+.immersive-player.stage-focus .player-column {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-78%) scale(0.92);
+  transition:
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keep the typesetting width constant throughout the entrance. */
+@keyframes focus-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="full"] .immersive-player.stage-focus .immersive-right {
+    animation: focus-enter 350ms var(--ease-out) both;
+  }
+}
+
+.immersive-player.stage-focus .immersive-right {
+  left: 0;
+  right: 0;
+  padding: 0;
+}
+
+.immersive-player.stage-focus .immersive-layer {
+  inset: 0;
+}
+
+.immersive-player.stage-focus .immersive-lyrics .lyrics-scroll {
+  padding-inline: clamp(24px, 8vw, 160px);
+}
+
+.immersive-player.stage-focus .lyric-line {
+  text-align: center;
+  font-size: calc(var(--type-scale, 1) * clamp(28px, min(3.6cqi, 6vh), 64px));
+  line-height: 1.32;
+}
+
+.immersive-player.stage-focus .lyric-original {
+  text-wrap: balance;
+}
+
+.immersive-player.stage-focus .lyric-copy {
+  margin-inline: auto;
+}
+
+.immersive-player.stage-focus :is(.lyric-translation, .lyric-romanization) {
+  font-size: clamp(15px, 0.48em, 30px);
+  margin: 0.48em auto 0;
+}
+
+.immersive-player.stage-focus .lyrics-wrap > .lyrics-right-tools { right: 22px; }
+
+/* ── Floating Liquid Glass Micro-Control Capsule (Focus Stage only) ──────── */
+
+.stage-mini-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 4;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(520px, calc(100% - 210px));
+  padding: 6px 12px 7px 7px;
+  border-radius: 999px;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--cover-ground, #1a191f) 56%, #ffffff16),
+    color-mix(in srgb, var(--cover-ground-deep, #0d0f16) 72%, #00000018)
+  );
+  border: 1px solid var(--cover-rim, #ffffff28);
+  box-shadow:
+    inset 0 1px 0 #ffffff34,
+    0 12px 32px #05070e48;
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  overflow: hidden;
+}
+
+.stage-mini-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 240px;
+  border-radius: var(--radius-pill);
+  padding: 0 4px 0 0;
+  text-align: left;
+  color: #fff;
+  cursor: pointer;
+}
+
+.stage-mini-art {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px #00000045, 0 0 0 1px #ffffff28;
+}
+
+.stage-mini-track > .truncate {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stage-mini-track strong {
+  font-size: calc(var(--type-scale, 1) * 12px);
+  font-weight: 620;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-mini-track small {
+  font-size: calc(var(--type-scale, 1) * 10.5px);
+  color: #ffffff96;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-mini-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.stage-mini-controls .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #ffffffd9;
+}
+
+.stage-mini-controls .icon-button:hover {
+  color: #fff;
+  background: #ffffff1a;
+}
+
+.stage-mini-controls .stage-mini-play {
+  width: 34px;
+  height: 34px;
+  color: #fff;
+  background: #ffffff1e;
+  box-shadow: inset 0 1px 0 #ffffff38;
+}
+
+.stage-mini-progress {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 0;
+  height: 2px;
+  background: #ffffff18;
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage-mini-progress > span {
+  display: block;
+  height: 100%;
+  width: var(--mini-progress, 0%);
+  background: linear-gradient(90deg, var(--cover-accent, #ffffffb8), #ffffff);
+  border-radius: inherit;
+}
+
+/* Auto-hide Focus Stage chrome during uninterrupted playback */
+.immersive-player.stage-focus :is(.immersive-chrome, .immersive-footer, .lyrics-right-tools, .stage-mini-bar) {
+  transition: opacity 200ms ease;
+}
+
+.immersive-player.stage-focus.stage-chrome-idle :is(.immersive-chrome, .immersive-footer, .lyrics-right-tools, .stage-mini-bar) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 620ms ease;
+}
+
+.immersive-lyrics .lyrics-scroll[data-lyric-live="false"] .lyric-line,
+:root[data-motion="reduce"] .immersive-player :is(.lyric-line, .immersive-right, .player-column) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .immersive-player :is(.lyric-line, .immersive-right, .player-column) {
+    transition: none;
+  }
+}

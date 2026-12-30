@@ -1,0 +1,393 @@
+/* The immersive view borrows its highlights from the artwork. */
+:root {
+  --playback-accent: var(--accent);
+}
+.immersive-player {
+  --playback-accent: var(--cover-accent, #fff);
+  --accent: var(--playback-accent);
+  --accent-soft: var(--cover-glow-soft);
+}
+.immersive-player .transport.large .play-toggle:not([data-glass-ready]) {
+  color: var(--cover-ground, #141820);
+  background: var(--playback-accent);
+}
+.immersive-player .seek-container.large input[type="range"] {
+  --tip: #fff;
+}
+/* One 30px control rhythm; a light inner edge and dark outer edge keep
+   the chrome legible as the album backdrop moves between light and shade. */
+.immersive-player .immersive-chrome { padding-inline: 14px; }
+.immersive-player .immersive-chrome > div { gap: 10px; }
+.immersive-player .immersive-chrome .icon-button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  color: #ffffffe0;
+}
+.immersive-player .immersive-chrome .icon-button:not([data-glass-ready]),
+.immersive-player .lyric-stage-focus-btn:not([data-glass-ready]),
+.immersive-player .immersive-lyrics .lyrics-quick-toggles {
+  background: linear-gradient(155deg, #ffffff19, #ffffff05 48%, #11131e1f);
+  box-shadow: inset 0 1px 0 #ffffff30, inset 0 0 0 1px #ffffff12, 0 0 0 1px #10131c26, 0 2px 6px #080a1214;
+}
+.immersive-player .immersive-chrome .icon-button:not([data-glass-ready]):hover {
+  background: linear-gradient(155deg, #ffffff2b, #ffffff10 65%, #11131e17);
+  color: #fff;
+}
+.immersive-player .lyric-stage-focus-btn {
+  height: 30px;
+  gap: 6px;
+  padding-inline: 11px;
+  border-color: var(--cover-rim, #ffffff26);
+  line-height: 1;
+}
+.immersive-player .lyric-stage-focus-btn:hover { color: #fff; }
+.immersive-player .lyric-stage-focus-btn[data-glass-ready]:is(.active, [aria-pressed="true"], [data-liquid-control="selected"]) {
+  color: #ffffff;
+  font-weight: 600;
+  text-shadow: 0 1px 2px #00000040;
+}
+.immersive-player .immersive-lyrics .lyrics-quick-toggles {
+  height: 30px;
+  gap: 3px;
+  padding: 2px;
+  border-color: #ffffff26;
+}
+.immersive-player .immersive-lyrics .lyrics-toggle-chip {
+  height: 24px;
+  min-height: 24px;
+  min-width: 28px;
+  padding: 0 8px;
+  line-height: 1;
+  color: #ffffffb8;
+}
+.immersive-player .immersive-lyrics .lyrics-toggle-chip:is(.active, [aria-pressed="true"], [data-liquid-control="selected"]):not([data-glass-ready]):not(:disabled) {
+  color: #282326;
+}
+/* The mounted lens replaces the white fallback with tinted glass. */
+.immersive-player .immersive-lyrics .lyrics-toggle-chip[data-glass-ready]:is(.active, [aria-pressed="true"], [data-liquid-control="selected"]):not(:disabled) {
+  color: #ffffff;
+  font-weight: 600;
+  text-shadow: 0 1px 2px #00000040;
+}
+.immersive-player .immersive-lyrics .lyrics-toggle-chip:disabled {
+  color: #ffffff5c;
+  opacity: 1;
+}
+.immersive-player .immersive-lyrics .lyrics-toggle-chip[data-unavailable] {
+  opacity: 0.56;
+}
+.immersive-player .immersive-lyrics .lyrics-toggle-chip[data-unavailable]:hover {
+  opacity: 0.85;
+}
+/* Keep native range interaction. Paint a smaller rail inside the hit area
+   so hover and pressure never move the thumb's centre or adjacent controls. */
+input[type="range"] {
+  --rail: color-mix(in srgb, var(--text) 19%, transparent);
+  --tip: color-mix(in srgb, var(--playback-accent) 72%, #ff92bb);
+  --fill: linear-gradient(to right, var(--playback-accent), var(--tip) var(--range-value), var(--rail) var(--range-value));
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  touch-action: none;
+}
+.seek-container > input[type="range"] {
+  --range-value: var(--progress);
+  --hit: 16px;
+  --pad: 6px;
+  display: block;
+  width: 100%;
+  height: var(--hit);
+  padding-block: var(--pad);
+  border-radius: 5px / calc(var(--hit) / 2);
+  background: var(--fill) content-box;
+  outline-offset: -1px;
+  transition: padding-block 150ms var(--ease-out);
+}
+.seek-container.large > input[type="range"] {
+  --rail: #ffffff40;
+  --hit: 22px;
+  --pad: 8px;
+}
+.seek-container > input[type="range"]:enabled:is(:hover, :active, :focus-visible) {
+  padding-block: calc(var(--pad) - 1px);
+}
+.seek-container > input[type="range"]:disabled {
+  --range-value: 0%;
+  cursor: default;
+  opacity: .5;
+}
+.seek-container > input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--seek-thumb);
+  height: var(--seek-thumb);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 48% 15%, #ffffff68, transparent 53%), var(--playback-accent);
+  box-shadow: 0 1px 3px #25000b38, 0 0 0 1.3px #ffffffd4;
+  transform: scale(.72);
+}
+.seek-container.large > input::-webkit-slider-thumb {
+  transform: scale(1);
+}
+.seek-container > input:disabled::-webkit-slider-thumb { opacity: 0; }
+.seek-container > input:is(:hover, :focus-visible)::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+.seek-container > input:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+.seek-times {
+  position: absolute;
+  inset: auto 0 61px;
+  font-size: calc(var(--type-scale, 1) * 10.5px);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.seek-preview,
+.volume-level {
+  position: absolute;
+  z-index: 1;
+  bottom: 0;
+  left: clamp(4em, var(--preview), 100% - 4em);
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: white;
+  background: linear-gradient(155deg, #414654dc, #1b1e29d9 55%, #10131cde);
+  box-shadow: inset 0 1px 0 #ffffff38, inset 0 0 0 1px #ffffff1c, 0 0 0 1px #10131c30, 0 3px 8px #080b1926;
+  text-shadow: 0 1px 1px #06091266;
+  white-space: nowrap;
+  line-height: 1.32;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 2px);
+  transition: opacity 120ms, transform 160ms var(--ease-out);
+}
+.seek-preview > span { color: #ffffffbf; font-weight: 400; }
+.seek-container > input:enabled:is(:hover, :active, :focus-visible) + .seek-times .seek-preview,
+.volume-control:has(input:is(:hover, :active, :focus-visible)) > .volume-level {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.seek-container:has(> input:enabled:hover:not(:active))::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: var(--preview);
+  transform: translate(-50%, -50%);
+  width: 2px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px #ffffff6b;
+  pointer-events: none;
+}
+.seek-container.large:has(> input:enabled:hover:not(:active))::after { top: 11px; height: 10px; }
+.seek-container.large .seek-times {
+  position: relative;
+  inset: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #ffffffb8;
+  font-size: calc(var(--type-scale, 1) * 11px);
+  line-height: 1.65;
+}
+.large .seek-preview {
+  bottom: auto;
+  padding-block: 1px;
+  left: clamp(6em, var(--preview), 100% - 6em);
+  background: linear-gradient(155deg, #48434fc7, #1a1723c9 60%, #10131cd4);
+}
+.volume-level {
+  left: calc(100% - 38px);
+  bottom: calc(100% + 21px);
+  font-variant-numeric: tabular-nums;
+  font-size: calc(var(--type-scale, 1) * 11px);
+}
+.immersive-chrome .volume-level {
+  left: -36px;
+  bottom: auto;
+}
+:is(.liquid-range-host > input, .font-scale-slider)::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fill);
+  box-shadow: inset 0 1px 1px #1610201c, 0 1px 0 #ffffff2a;
+}
+:is(.liquid-range-host > input, .font-scale-slider)::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: linear-gradient(#fff 32%, #f3f2f7);
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 .7px #32244129, 0 1px 4px #1e17344a;
+}
+:is(.liquid-range-host > input, .font-scale-slider):is(:hover, :active, :focus-visible)::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="full"] input[type="range"]::-webkit-slider-thumb {
+    transition: transform 200ms var(--ease-spring);
+  }
+}
+
+/* A wide sidebar can leave just 536px for all three groups. */
+@container (max-width: 650px) {
+  .app-shell .bottom-player:not(.mini) {
+    --metadata-art: 36px;
+    --metadata-gap: 8px;
+    padding-inline: 14px;
+    column-gap: 12px;
+  }
+  .app-shell:not(.mini-window) .bottom-player:not(.mini) :is(.transport, .bottom-actions, .volume-control) {
+    gap: 6px;
+  }
+  .app-shell:not(.mini-window) .bottom-player:not(.mini) .volume-control {
+    width: 88px;
+    min-width: 88px;
+    flex-basis: 88px;
+  }
+  .bottom-player:not(.mini) .volume-control > .volume-slider-host {
+    width: 52px;
+    flex-basis: 52px;
+    padding-inline: 6px;
+  }
+  .bottom-player:not(.mini) .volume-level { left: calc(100% - 26px); }
+}
+
+/* Keep the transport on its own row and use the spare space for two lyric lines. */
+.app-shell.mini-window .bottom-player {
+  --mini-controls-inset: 20px;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  row-gap: 8px;
+  padding: 10px 17px var(--mini-controls-inset);
+}
+.app-shell.mini-window .bottom-player > .bottom-metadata {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.app-shell.mini-window .bottom-player > .transport {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: center;
+  margin: 0;
+  gap: 3px;
+}
+.app-shell.mini-window .bottom-player > .bottom-actions {
+  left: 17px;
+  right: 15px;
+  bottom: var(--mini-controls-inset);
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+/* The mini player's left slot balances the volume control without putting
+   a floating label over the transport or the second line of lyrics. */
+.mini-window .bottom-actions .volume-control {
+  position: static;
+  pointer-events: auto;
+}
+.mini-window .volume-level,
+.mini-window .seek-preview {
+  left: 48px;
+  bottom: auto;
+  padding-inline: 6px;
+}
+.mini-window .seek-times {
+  bottom: calc(var(--mini-controls-inset) - 2px);
+  height: 36px;
+  display: flex;
+  align-items: center;
+}
+.mini-window .seek-container > input:enabled:not(:hover, :active, :focus-visible) + .seek-times .seek-preview {
+  opacity: 1;
+  transform: translateX(-50%);
+  background: none;
+  box-shadow: none;
+  text-shadow: none;
+  color: var(--text);
+}
+.mini-window .seek-container > input:not(:hover, :active, :focus-visible) + .seek-times .seek-preview > span {
+  color: var(--secondary);
+}
+.mini-window .bottom-player:has(.volume-control input:is(:hover, :active, :focus-visible)) .seek-times {
+  visibility: hidden;
+}
+.app-shell.mini-window .bottom-player > .mini-lyrics {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  max-width: 100%;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 13px;
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+  text-align: left;
+}
+.mini-lyrics > .mini-lyric-original,
+.mini-lyrics > .mini-lyric-secondary {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.45;
+}
+.mini-lyrics > .mini-lyric-original {
+  color: var(--text);
+  font-size: calc(var(--type-scale, 1) * 12px);
+  font-weight: 600;
+}
+.mini-lyrics > .mini-lyric-secondary {
+  color: var(--secondary);
+  font-size: calc(var(--type-scale, 1) * 10.5px);
+}
+/* The 150px mini window leaves 45px above the transport. At 130% both
+   lyric lines and both metadata lines must still fit beside the cover. */
+@media (max-height: 160px) {
+  .app-shell.mini-window .bottom-player > .mini-lyrics { gap: 3px; }
+  .mini-window .mini-lyrics > span,
+  .mini-window .bottom-metadata > .truncate { line-height: 1.35; }
+}
+/* Keep the compact window readable against its pale glass without changing
+   the transport, range hit areas or either content column. */
+:root[data-theme="light"] .app-shell.mini-window {
+  --text: #242a35;
+  --secondary: #5d6675;
+  --muted: #697383;
+  --line: #18203a24;
+}
+:root[data-theme="light"] .mini-window .titlebar {
+  color: var(--text);
+  background: #f8fafdb8;
+  box-shadow: inset 0 -1px 0 #18203a18, inset 0 1px 0 #ffffff;
+}
+:root[data-theme="light"] .mini-window .titlebar-brand { color: var(--text); }
+:root[data-theme="light"] .mini-window .mini-lyrics {
+  border-left-color: #18203a26;
+}
+
+:root[data-motion="reduce"] :is(.lyric-stage-focus-btn, .lyrics-toggle-chip, .seek-preview, .volume-level) {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.lyric-stage-focus-btn, .lyrics-toggle-chip, .seek-preview, .volume-level) { transition: none !important; }
+}

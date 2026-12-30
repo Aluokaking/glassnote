@@ -1,0 +1,48 @@
+appId: io.github.aluokaking.glassnote
+productName: GlassNote
+copyright: Copyright © GlassNote & MeloX contributors
+asar: true
+electronFuses:
+  runAsNode: false
+directories:
+  output: release
+  buildResources: public
+files:
+  - dist/**/*
+  - main/**/*
+  - package.json
+  - LICENSE
+  - NOTICE.md
+  - '!**/*.map'
+extraFiles:
+  - Start-GlassNote.cmd
+extraResources:
+  - from: LICENSE
+    to: licenses/LICENSE
+  - from: NOTICE.md
+    to: licenses/NOTICE.md
+  - from: public/glassnote.png
+    to: glassnote.png
+  - from: src/vendor/liquid-glass/LICENSE
+    to: licenses/liquid-glass.txt
+  - from: src/vendor/liquid-glass/UPSTREAM.md
+    to: licenses/liquid-glass-upstream.md
+  - from: node_modules/react/LICENSE
+    to: licenses/react.txt
+  - from: node_modules/react-dom/LICENSE
+    to: licenses/react-dom.txt
+  - from: node_modules/scheduler/LICENSE
+    to: licenses/scheduler.txt
+  - from: node_modules/lucide-react/LICENSE
+    to: licenses/lucide-react.txt
+win:
+  icon: public/glassnote.png
+  target:
+    - target: portable
+      arch:
+        - x64
+  signExecutable: false
+portable:
+  artifactName: GlassNote-Windows-${version}-portable.exe
+  requestExecutionLevel: user
+  unpackDirName: true

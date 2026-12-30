@@ -1,0 +1,41 @@
+/* The CSS material is visible until the official WebGL canvas has a first frame. */
+[data-webgl-glass][data-glass-host] {
+  isolation: isolate;
+}
+[data-webgl-glass][data-glass-host][data-glass-ready]::before,
+[data-webgl-glass][data-glass-host][data-glass-ready]::after {
+  content: none;
+}
+.app-shell { --player-blur: 4px; }
+.app-shell[data-glass-preset="clear"] { --player-blur: 0px; }
+.app-shell[data-glass-preset="frosted"] { --player-blur: 14px; }
+.bottom-player[data-webgl-glass]:not([data-glass-ready]) {
+  /* CSS samples the underlying type, too. Keep a minimum blur even for
+     clear glass when WebGL or motion is unavailable. */
+  --dock-blur: calc(9px + var(--player-blur));
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(var(--dock-blur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--dock-blur)) saturate(1.25);
+}
+.mode-switch.glass-mode-switch[data-webgl-glass] {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+  width: max-content;
+  min-width: 0;
+  height: 32px;
+  box-sizing: content-box;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  touch-action: none;
+}
+.mode-switch.glass-mode-switch[data-webgl-glass]:not([data-glass-ready]) {
+  background: #ffffff12;
+  box-shadow: inset 0 0 0 1px #ffffff18;
+  backdrop-filter: blur(var(--player-blur));
+  -webkit-backdrop-filter: blur(var(--player-blur));
+}

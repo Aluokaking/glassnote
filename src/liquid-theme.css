@@ -1,0 +1,442 @@
+/* Both liquid modes share the shell and control geometry. Resting rims on
+   unmounted rows belong exclusively to the full material. */
+.app-shell[data-material-theme$="liquid"] {
+  background:
+    radial-gradient(ellipse at 4% 5%, #d6c4f42a, transparent 48%),
+    radial-gradient(ellipse at 94% 82%, #ed8fa327, transparent 54%),
+    radial-gradient(ellipse at 65% 4%, #a5d3e51b, transparent 48%),
+    var(--bg);
+}
+:root[data-theme="light"] .app-shell[data-material-theme$="liquid"] {
+  --secondary: #616977;
+  --muted: #747e8e;
+  /* Leave white for the specular highlights and keep the canvas cool under artwork. */
+  background:
+    radial-gradient(ellipse at 5% 8%, #c7d4ec70, transparent 48%),
+    radial-gradient(ellipse at 96% 90%, #f8dce05c, transparent 55%),
+    radial-gradient(ellipse at 70% 3%, #c6e7eb61, transparent 46%),
+    #eaeff5;
+}
+:root[data-theme="light"][data-material-theme$="liquid"] {
+  --glass-light-rim: 1;
+  --liquid-edge: inset 0 0 0 1px #ffffffdf, 0 0 0 1px #14182620;
+  --liquid-lift: 0 1px 3px #14243c10, 0 6px 18px #14243c0e;
+}
+:root[data-theme="light"] [data-material-theme$="liquid"] .bottom-player:not([data-glass-ready]) {
+  border-color: #ffffffdc;
+  box-shadow: 0 0 0 1px #14182624, 0 2px 5px #14243c13, 0 8px 24px #14243c1a;
+}
+[data-liquid-control] {
+  position: relative;
+  isolation: isolate;
+  -webkit-app-region: no-drag;
+}
+button[data-liquid-control] {
+  transition-property: color, opacity;
+  background: #ffffff12;
+  box-shadow: inset 0 0 0 0.7px #ffffff24, 0 2px 5px #00000008;
+}
+button.quality-select-trigger[data-liquid-control]:not([data-glass-ready]) {
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+}
+/* Shortcuts and primary actions keep their coloured backdrop and white type
+   before the first frame, including when motion or WebGL is unavailable. */
+:root[data-theme="light"] button[data-liquid-control]:where(:not(.quick-card, .primary-button)) {
+  background: #ffffff73;
+  box-shadow: var(--liquid-edge), 0 2px 6px #14243c14;
+}
+button[data-liquid-control]:is(:hover, :active):not(:disabled) {
+  /* The lens provides hover lighting and the spring owns press scale. */
+  filter: none;
+  scale: none;
+}
+button[data-liquid-control="accent"] {
+  background: var(--accent);
+  color: white;
+}
+button[data-liquid-control="selected"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.play-toggle[data-liquid-control],
+.icon-button[data-liquid-control] {
+  border-radius: 50%;
+}
+.lyrics-toggle-chip[data-liquid-control] {
+  border-radius: var(--radius-pill);
+}
+[data-material-theme="liquid"] .lyrics-quick-toggles {
+  background: #ffffff10;
+  border-color: #ffffff1f;
+  box-shadow: inset 0 1px 0 #ffffff14, 0 4px 14px #0000001a;
+}
+:root[data-theme="light"] [data-material-theme="liquid"] .lyrics-quick-toggles:not(.immersive-lyrics *) {
+  background: #ffffff78;
+  border-color: #ffffffb8;
+  box-shadow: inset 0 1px 0 #ffffffc4, 0 4px 14px #2a264a12;
+}
+[data-material-theme="liquid"] .immersive-lyrics .lyrics-quick-toggles {
+  background: #ffffff14;
+  border-color: #ffffff1c;
+  box-shadow: 0 4px 14px #00000026;
+}
+[data-material-theme$="liquid"] .immersive-lyrics .lyrics-toggle-chip:is(.active, [aria-pressed="true"], [data-liquid-control="selected"]):not([data-glass-ready]):not(:disabled) {
+  background: #ffffffd9;
+  color: #282326;
+}
+[data-material-theme$="liquid"] .row-number {
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+/* Chromium can composite a scrollbar jump before the renderer receives
+   the scroll event. Keep a resting lens on every row until WebGL draws. */
+[data-material-theme="liquid"] .track-row :is(.row-number, .row-heart, .row-more):not([data-glass-ready]) {
+  background: radial-gradient(circle, #202126 35%, #222329 66%, #ffffff30 70%);
+  box-shadow: inset 1px 1px 1px #ffffff32, inset -1px -1px 1px #ffffff25, 0 1px 3px #0001;
+}
+:root[data-theme="light"] [data-material-theme="liquid"] .track-row :is(.row-number, .row-heart, .row-more):not([data-glass-ready]) {
+  background: radial-gradient(circle, #fafafa 8%, #ededf0 49%, #dddde1 64%, #ffffffdf 71%);
+  box-shadow: inset 1px -1px 1px #fff, inset -1px 1px 1px #00000010, 0 2px 5px #00000008;
+}
+[data-material-theme="liquid"] .track-row .row-heart.active:not([data-glass-ready]) {
+  background-color: var(--accent-soft);
+  background-blend-mode: multiply;
+}
+[data-material-theme$="liquid"] .track-row:not(.is-current) .row-number {
+  color: var(--secondary);
+}
+/* Keep the alternating rows subtle through a refracting lens. */
+[data-material-theme$="liquid"] .track-row:nth-child(odd):not(:hover) {
+  background: color-mix(in srgb, var(--border) 48%, transparent);
+}
+/* Reserve the same footprint before the lens mounts and while it swells. */
+[data-material-theme$="liquid"] .media-card {
+  padding: 8px 8px 12px;
+  text-align: center;
+  border-radius: var(--radius-card);
+}
+:root[data-theme="light"] [data-material-theme$="liquid"] .media-card:not([data-glass-ready]) {
+  background: #ffffffc9;
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #2535500b, 0 2px 6px #25355009;
+}
+[data-material-theme$="liquid"] .media-card > strong {
+  line-height: 1.45;
+  min-height: 2lh;
+  align-content: center;
+  margin: 9px 3px 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+[data-material-theme$="liquid"] .media-card > small {
+  margin: 4px 3px 0;
+  line-height: 1.45;
+}
+/* At 8px inset the artwork follows the card's larger outer curve. */
+[data-material-theme$="liquid"] .media-card > .media-art {
+  box-shadow: none;
+}
+[data-material-theme$="liquid"] .play-count {
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  white-space: nowrap;
+}
+[data-material-theme$="liquid"] .track-row :is(.row-heart, .row-more) {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  justify-self: center;
+}
+[data-material-theme$="liquid"] .track-row:focus-within :is(.row-heart, .row-more) {
+  opacity: 1;
+}
+[data-material-theme$="liquid"] :is(.history-controls, .toolbar-trailing) {
+  gap: 12px;
+}
+[data-material-theme="liquid"] .queue-row:not([data-glass-ready]) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+[data-material-theme$="liquid"]:not(:root, .mini-window) .bottom-player :is(.transport, .bottom-actions) {
+  gap: 10px;
+}
+[data-material-theme$="liquid"]:not(:root, .mini-window) .bottom-player .volume-control {
+  gap: 10px;
+  flex-basis: 116px;
+}
+[data-material-theme$="liquid"]:not(:root, .mini-window) .bottom-player > .bottom-metadata {
+  min-width: 0;
+}
+[data-material-theme$="liquid"] .bottom-metadata > .artwork {
+  transition: transform 240ms var(--ease-spring);
+}
+[data-material-theme$="liquid"] .bottom-metadata:not(:disabled):hover > .artwork {
+  transform: scale(1.045);
+}
+[data-material-theme$="liquid"] .bottom-metadata:not(:disabled):active > .artwork {
+  transform: scale(0.97);
+}
+[data-material-theme$="liquid"] .window-controls {
+  gap: 8px;
+  padding-inline: 7px;
+}
+[data-material-theme$="liquid"].mini-window .window-controls {
+  gap: 6px;
+  padding-inline: 5px;
+}
+[data-material-theme$="liquid"] .immersive-chrome {
+  padding-inline: 14px;
+}
+[data-material-theme$="liquid"] .immersive-chrome > div,
+[data-material-theme$="liquid"] .immersive-chrome .volume-control {
+  gap: 10px;
+}
+[data-material-theme$="liquid"] .immersive-chrome .volume-slider-host {
+  height: 30px;
+}
+[data-material-theme$="liquid"] .immersive-chrome .volume-control {
+  flex-basis: 116px;
+}
+[data-material-theme$="liquid"] .sidebar {
+  padding: 16px 12px 0;
+}
+[data-material-theme$="liquid"] .sidebar-label {
+  padding: 0 11px 6px;
+  font-size: calc(var(--type-scale, 1) * 11px);
+  letter-spacing: 0.35px;
+}
+[data-material-theme="hover-liquid"] .nav-item {
+  height: 34px;
+  margin-bottom: 5px;
+}
+[data-material-theme="liquid"] .nav-item {
+  margin-bottom: 10px;
+}
+[data-material-theme$="liquid"] :is(.sidebar-top, .sidebar-library) {
+  padding-bottom: 14px;
+}
+[data-material-theme$="liquid"] .sidebar-playlists {
+  margin: 0 -8px 4px;
+  padding: 0 6px 14px 8px;
+  scrollbar-gutter: stable;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%);
+}
+[data-material-theme$="liquid"] .sidebar-playlists .nav-item {
+  height: 30px;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+[data-material-theme="hover-liquid"] .sidebar-playlists .nav-item {
+  margin-bottom: 3px;
+}
+[data-material-theme="liquid"] .sidebar-playlists .nav-item {
+  margin-bottom: 10px;
+}
+[data-material-theme$="liquid"] .sidebar-playlists::-webkit-scrollbar {
+  width: 5px;
+}
+[data-material-theme$="liquid"] .sidebar-playlists::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+[data-material-theme$="liquid"] .sidebar-playlists::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text) 28%, transparent);
+}
+.sidebar-playlists::-webkit-scrollbar-corner {
+  background: transparent;
+}
+[data-material-theme$="liquid"] .sidebar-footer {
+  flex: none;
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-top-color: color-mix(in srgb, var(--line) 72%, transparent);
+}
+[data-material-theme$="liquid"] .account-button {
+  min-height: 44px;
+  padding: 6px 9px;
+  gap: 8px;
+}
+@media (max-height: 740px) {
+  [data-material-theme="hover-liquid"] .sidebar .nav-item {
+    margin-bottom: 4px;
+  }
+  [data-material-theme="liquid"] .sidebar .nav-item {
+    margin-bottom: 10px;
+  }
+  [data-material-theme$="liquid"] :is(.sidebar-top, .sidebar-library) {
+    padding-bottom: 8px;
+  }
+}
+.sidebar[data-liquid-control] {
+  background: #1d1f2970;
+  border-color: #ffffff1f;
+  box-shadow: inset 0 1px 0 #ffffff1a, 0 10px 28px #00000016;
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  overflow: hidden;
+}
+:root[data-theme="light"] .sidebar[data-liquid-control] {
+  background: #ffffff60;
+  border-color: #ffffffdf;
+  box-shadow: 0 0 0 1px #14182620, var(--liquid-lift);
+}
+:root[data-theme="light"] .sidebar[data-liquid-control][data-glass-ready] {
+  /* Keep the canvas's outer pixel inside the clip. Only the host's own
+     shadow can extend beyond the clipped sidebar. */
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  box-shadow: var(--liquid-lift) !important;
+}
+.window-controls {
+  align-items: center;
+}
+[data-material-theme$="liquid"] :is(.window-controls button, .immersive-chrome .icon-button) {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+}
+[data-material-theme$="liquid"].mini-window .window-controls button {
+  width: 22px;
+  height: 22px;
+}
+.window-controls .window-close[data-liquid-control]:hover {
+  color: #ff3c50;
+}
+.quick-card[data-liquid-control][data-glass-ready] {
+  overflow: visible;
+}
+.quick-card[data-liquid-control][data-glass-ready] > .quick-backdrop {
+  display: none;
+}
+.quick-card[data-liquid-control][data-glass-ready]:hover {
+  transform: none;
+  filter: none;
+}
+.toggle-switch[data-liquid-control] {
+  border-radius: var(--radius-pill);
+}
+.liquid-range-host[data-liquid-control="slider"] {
+  border-radius: var(--radius-pill);
+  background: #ffffff18;
+  box-shadow: inset 0 0 0 0.7px #ffffff38, inset 0 1px 2px #ffffff12, 0 2px 7px #00000012;
+}
+:root[data-theme="light"] .liquid-range-host[data-liquid-control="slider"] {
+  background: #ffffff60;
+  box-shadow: var(--liquid-edge), 0 2px 7px #14243c12;
+}
+.liquid-range-host[data-glass-ready] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.bottom-player .liquid-range-host {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+[data-material-theme$="liquid"] .modal-backdrop {
+  backdrop-filter: blur(3px);
+  background: #00000038;
+}
+:is(.context-menu, .quality-select-menu)[data-liquid-control="popover"] {
+  --glass-base: var(--surface);
+  position: fixed;
+  isolation: isolate;
+}
+.quality-select-menu[data-liquid-control="popover"] {
+  background: var(--surface);
+}
+.quality-select-menu[data-liquid-control="popover"][data-glass-ready] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  border-color: transparent;
+}
+.quality-select-menu[data-liquid-control="popover"] .quality-select-option[aria-selected="true"] {
+  color: var(--accent);
+}
+/* Reserve the shape even with no canvas. Only the lens fades, never the
+   foreground label, keyboard outline or hit target. */
+[data-material-theme="hover-liquid"] :is(.content-toolbar, .window-controls) button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+[data-material-theme="hover-liquid"] .nav-item.selected {
+  color: var(--accent);
+  font-weight: 600;
+}
+[data-material-theme="hover-liquid"] .nav-item.selected > svg {
+  color: inherit;
+}
+[data-material-theme="hover-liquid"] .settings-sidebar {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+[data-material-theme="hover-liquid"] [data-nav-glider-ready] .nav-item:hover,
+[data-material-theme="hover-liquid"] [data-nav-glider-ready] .nav-item.selected,
+[data-material-theme="hover-liquid"] [data-nav-glider-ready] .nav-item:focus-visible {
+  background: transparent;
+  box-shadow: none;
+}
+.liquid-nav-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: var(--radius-pill);
+  will-change: transform, width, height, opacity;
+  transition: opacity 140ms ease-out;
+}
+.liquid-nav-glider[data-glider-state="hidden"] {
+  opacity: 0;
+}
+[data-material-theme="hover-liquid"] .queue-row[data-glass-ready] .queue-track::before {
+  content: none;
+}
+[data-material-theme="hover-liquid"] .media-card {
+  transition: transform 260ms var(--ease-spring);
+}
+[data-material-theme="hover-liquid"] .media-card:is(:hover, :focus-visible) {
+  transform: translateY(-2px);
+}
+/* Crossfade the lens over each resting fill. The engine normally clears the
+   host as soon as it draws, even while the canvas is nearly transparent. */
+:root[data-material-theme="hover-liquid"] .primary-button[data-liquid-control] {
+  background-color: var(--accent) !important;
+}
+:root[data-material-theme="hover-liquid"] .secondary-button[data-liquid-control] {
+  background-color: var(--surface-hover) !important;
+}
+:root[data-material-theme="hover-liquid"] .detail-hero .page-actions > :is(.secondary-button, .icon-button)[data-liquid-control] {
+  background-color: var(--sheet-control) !important;
+}
+/* The first WebGL frame is ready in a microtask. Suppress the standard
+   fallback rim while waiting, including on the light window controls. */
+:root[data-material-theme="hover-liquid"] button[data-webgl-state="loading"]:not(.quick-card, .play-toggle, .primary-button) {
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-material-theme="hover-liquid"][data-motion="full"] :is(button, .queue-row)[data-liquid-control]:not(.quick-card, .play-toggle, .bottom-metadata) > canvas {
+  transition: opacity 125ms ease-out;
+  @starting-style { opacity: .18; }
+}
+[data-material-theme="hover-liquid"] [data-liquid-leaving] > canvas {
+  opacity: 0;
+}
+/* A ready WebGL lens already paints its rim and shadows. */
+[data-liquid-control][data-glass-ready]::before,
+[data-liquid-control][data-glass-ready]::after {
+  content: none;
+}
+/* Static fallback preserves the same hierarchy without GPU or spring motion. */
+:root[data-motion="reduce"] button[data-liquid-control] {
+  transition: none;
+}
+:root[data-motion="reduce"] button[data-liquid-control]:active {
+  scale: 1;
+}
