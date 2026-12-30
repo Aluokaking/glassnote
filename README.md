@@ -8,9 +8,50 @@ GlassNote 是一款采用 Liquid Glass 界面的非官方 Windows 播放器，�
 
 GlassNote is an unofficial Liquid Glass player for NetEase Cloud Music and local audio on Windows. Follow lyrics against a moving backdrop drawn from the album cover, or keep them on your desktop while you work.
 
-![亮色首页与悬浮播放器 / Light home screen and floating player](docs/screenshots/home-light-liquid.png)
+## Live Motion & Lyrics Showcase / 动效与歌词实机展示
 
-*截图使用离线演示数据。All screenshots use offline demo data.*
+### 沉浸歌词 / Immersive lyrics
+
+封面的暮色在背景里流动，歌词逐字点亮。换行时，玻璃透镜滑向下一句，边缘泛起一圈微光。
+
+Sunset colors from the cover drift behind the lyrics. Each word lights up, then a ripple of light follows the glass lens to the next line.
+
+[![沉浸页逐字高亮与玻璃透镜换行 / Word highlighting and the moving glass lens](docs/screenshots/demo-immersive-lyrics.gif)](docs/screenshots/immersive-lyrics-stage.png)
+
+[查看沉浸页高清原图 / View the full-resolution stage](docs/screenshots/immersive-lyrics-stage.png)
+
+### 双语桌面歌词 / Bilingual desktop lyrics
+
+把播放器收进托盘，歌词和译文仍留在桌面。玻璃浮窗随每句歌词的长短伸缩。
+
+Keep the lyrics and translation on your desktop with the player in the tray. The glass capsule stretches and settles around each new line.
+
+![双语歌词逐字高亮与浮窗伸缩 / Bilingual highlighting and elastic resizing](docs/screenshots/demo-desktop-lyrics.gif)
+
+### 液态玻璃交互 / Liquid Glass controls
+
+指针滑过侧栏，玻璃滑块沿途放大导航项。右键点击歌曲，在菜单里选择「下一首播放」。
+
+The glass glider magnifies sidebar items as the pointer moves. Right-click a track to find **Play next** in the glass menu.
+
+![侧栏滑块、按钮悬停与歌曲右键菜单 / Sidebar glider, button hovers and track menu](docs/screenshots/demo-liquid-glass-ui.gif)
+
+<details>
+<summary><strong>高清截图 / Full-resolution screenshots</strong></summary>
+
+![沉浸歌词舞台与双语字幕 / Immersive lyrics stage with translation](docs/screenshots/immersive-lyrics-stage.png)
+
+| 亮色首页 / Light home | 暗色歌单 / Dark playlist |
+| --- | --- |
+| ![首页与悬浮播放器 / Home and floating player](docs/screenshots/home-light-liquid.png) | ![歌单与歌曲右键菜单 / Playlist and track menu](docs/screenshots/playlist-dark-context-menu.png) |
+
+![独立桌面歌词 / Desktop lyrics overlay](docs/screenshots/desktop-lyrics-liquid.png)
+
+</details>
+
+*截图和动图均使用离线演示数据。录制时使用原创插画、双语歌词和静音音轨。*
+
+*All visuals use offline demo data. The recordings feature original illustrations and bilingual lyrics with silent playback.*
 
 <a id="zh"></a>
 
@@ -39,13 +80,9 @@ GlassNote is an unofficial Liquid Glass player for NetEase Cloud Music and local
 
 右键歌曲即可在液态玻璃菜单中立即播放、设为下一首、加入队列或切换喜欢状态。播放稳定后，应用会预取下一首的播放地址、歌词和封面。分组渲染和可见区域采样减少了 500 首以上歌单滚动时的重复绘制。
 
-![暗色歌单和歌曲右键菜单 / Dark playlist and Liquid Glass context menu](docs/screenshots/playlist-dark-context-menu.png)
-
 **两种歌词体验**
 
 沉浸页从封面提取配色，生成动态歌词舞台。支持 LRC 逐行与 YRC 逐字同步、内嵌双语折叠、翻译与音译切换，点击歌词可跳转播放。通过顶栏的「桌面歌词」打开独立的液态玻璃浮窗。换行时玻璃随文字弹性伸缩，窗口可拖动、调字号或锁定穿透，主窗口收至托盘后仍可跟唱。
-
-![独立桌面歌词与双语换行 / Bilingual desktop lyrics overlay](docs/screenshots/desktop-lyrics-liquid.png)
 
 **曲库与桌面控制**
 
