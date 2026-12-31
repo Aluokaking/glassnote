@@ -339,7 +339,45 @@ async function main() {
     await send({ ...plain, text: text.repeat(5), progress: 1 });
     const end = await geometry();
     assert.ok(Math.abs(end.primary.x + end.primary.width - end.track.x - end.track.width) < 1);
+    await send({ theme: "follow", text: "甲！乙", words: [
+      { text: "甲", start: 0, duration: 1 }, { text: "！", start: 1, duration: 0 },
+      { text: "乙", start: 1, duration: 1 },
+    ] });
+    assert.equal(await overlay.locator("#primary").textContent(), "甲！乙");
+    assert.equal(await overlay.locator("body").getAttribute("data-theme"), "dark");
+    const pearl = { theme: "light", fontSize: 32 };
+    await send(pearl);
+    assert.equal(await overlay.locator("body").getAttribute("data-theme"), "light");
+    await idle("pearl paused");
+    await checkAlpha("pearl-light");
+    await screenshot("pearl-light-wallpaper", wallpaper);
+    await screenshot("pearl-light-dark", "#0a0e19");
+    const longTranslation = { ...pearl, secondary: sample.secondary.repeat(8) };
+    const shift = () => overlay.evaluate(() => {
+      const view = document.querySelector("#secondary").getBoundingClientRect();
+      const text = document.querySelector("#translation").getBoundingClientRect();
+      return { offset: view.x - text.x, overflow: text.width - view.width };
+    });
+    for (const progress of [0, .5, 1]) {
+      await send({ ...longTranslation, progress });
+      await delay(60);
+      const { offset, overflow } = await shift();
+      assert.ok(overflow > 100 && Math.abs(offset - overflow * progress) < 1);
+    }
+    await idle("pearl long translation");
+    await send({ ...longTranslation, playing: true, reduceMotion: true });
+    await idle("pearl reduced");
+    assert.equal((await shift()).offset, 0);
+    await send({ ...longTranslation, fontSize: 48 });
+    await checkAlpha("pearl-light-max");
+    await send(pearl);
     await setLocked(false);
+    await overlay.mouse.move(290, 99);
+    await delay(100);
+    assert.equal(await overlay.locator("#controls").evaluate(el => getComputedStyle(el).opacity), "1");
+    await idle("pearl hover");
+    await checkAlpha("pearl-light-toolbar");
+    await screenshot("pearl-light-hover", wallpaper);
     await click("close");
     await player.waitForFunction(async () => !(await window.glassnote.desktopLyrics.state()).open);
     assert.deepEqual(errors, []);

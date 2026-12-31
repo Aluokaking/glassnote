@@ -60,9 +60,11 @@ export interface SearchResult {
 export interface PlaylistDetail {
   playlist: Playlist;
   tracks: Track[];
+  total?: number;
 }
 export interface StreamResult {
   url: string;
+  unavailable?: boolean;
   allowAudioCapture?: boolean;
   quality?: string;
   trial?: boolean;
@@ -84,6 +86,7 @@ export interface Preferences {
   desktopLyrics: boolean;
   desktopLyricsLocked: boolean;
   desktopLyricsFontSize: number;
+  desktopLyricsTheme: "dark" | "light" | "follow";
   reduceMotion: boolean;
   closeToTray: boolean;
 }
@@ -114,6 +117,7 @@ export interface DesktopLyricsState {
   locked: boolean;
 }
 export interface DesktopLyricsFrame {
+  theme: "dark" | "light";
   text: string;
   secondary: string;
   words?: LyricWord[];
@@ -135,8 +139,9 @@ export interface GlassNoteBridge {
     onCommand(handler: (action: DesktopLyricsCommand) => void): () => void;
   };
   api<T = unknown>(action: string, args?: Record<string, unknown>): Promise<T>;
-  loadState(): Promise<SavedState>;
+  loadState(waitForLocal?: boolean): Promise<SavedState>;
   saveState(state: SavedState): Promise<void>;
+  savePosition(position: number): Promise<void>;
   login(): Promise<Profile | null>;
   logout(): Promise<void>;
   importFiles(): Promise<Track[]>;
@@ -146,13 +151,14 @@ export interface GlassNoteBridge {
       | "maximize"
       | "close"
       | "fullscreen"
+      | "restore"
       | "mini"
       | "state",
     fullscreen?: boolean,
   ): Promise<WindowState>;
   onMediaKey(handler: (action: string) => void): () => void;
   onWindowState(handler: (state: WindowState) => void): () => void;
-  onStateFlush(handler: () => Promise<void>): () => void;
+  onStateFlush(handler: () => Promise<boolean>): () => void;
   openExternal(url: string): Promise<void>;
   version: string;
 }

@@ -154,6 +154,38 @@ test("disk errors are reported and do not prevent a later flush attempt", async 
   assert.equal(writes, 2);
 });
 
+test("a negative renderer acknowledgement drains disk writes and reports failure", async () => {
+  let drained = false;
+  const flusher = createStateFlusher({
+    requestSnapshot: id => flusher.acknowledge(id, false),
+    drainWrites: async () => { drained = true; },
+  });
+  assert.equal(await flusher.flush(), false);
+  assert.equal(drained, true);
+});
+
+test("position checkpoints are tiny, restore across restarts and cannot outlive their snapshot", async () => {
+  const snapshots = [], checkpoints = [];
+  const writer = createStateWriter(json => snapshots.push(json), undefined, json => checkpoints.push(json));
+  const options = { localFiles: new Map(), write: writer.save, writePosition: writer.savePosition };
+  const store = restoreState({}, options);
+  const queue = Array.from({ length: 5000 }, (_, id) => ({ id, name: "Song " + id }));
+  await store.save({ queue, currentIndex: 7, currentId: 7, position: 10, preferences: { theme: "dark" } });
+  const positions = [25, 40, 55].map(value => store.savePosition(value));
+  await writer.drain();
+  await Promise.all(positions);
+  assert.equal(snapshots.length, 1);
+  assert.equal(checkpoints.length, 3);
+  assert.ok(checkpoints.every(json => json.length < 128 && !json.includes("queue")));
+  assert.equal(store.load().position, 55);
+  const checkpoint = JSON.parse(checkpoints.at(-1));
+  const restart = () => restoreState(JSON.parse(snapshots.at(-1)), { ...options, checkpoint }).load();
+  assert.equal(restart().position, 55);
+  await store.save({ queue, currentIndex: 7, currentId: 7, position: 1 });
+  assert.equal(restart().position, 1);
+  assert.throws(() => store.savePosition(NaN));
+});
+
 test("preload acknowledges a shutdown snapshot only after the renderer save settles", async () => {
   const ipc = new EventEmitter();
   const acknowledgements = [];
@@ -166,6 +198,7 @@ test("preload acknowledges a shutdown snapshot only after the renderer save sett
       return { ipcRenderer: ipc, contextBridge: { exposeInMainWorld(_name, value) { bridge = value; } } };
     },
   });
+  assert.equal(bridge.version, "Dev");
   const saved = deferred();
   const unsubscribe = bridge.onStateFlush(() => saved.promise);
   ipc.emit("glassnote:state:flush", {}, 41);
@@ -173,8 +206,15 @@ test("preload acknowledges a shutdown snapshot only after the renderer save sett
   assert.deepEqual(acknowledgements, []);
   saved.resolve();
   await nextTurn();
-  assert.deepEqual(acknowledgements, [["glassnote:state:flushed", 41]]);
+  assert.deepEqual(acknowledgements, [["glassnote:state:flushed", 41, true]]);
   unsubscribe();
+  for (const handler of [async () => false, async () => { throw new Error("failed"); }]) {
+    const stop = bridge.onStateFlush(handler);
+    ipc.emit("glassnote:state:flush", {}, 42);
+    await nextTurn();
+    assert.deepEqual(acknowledgements.at(-1), ["glassnote:state:flushed", 42, false]);
+    stop();
+  }
   assert.equal(ipc.listenerCount("glassnote:state:flush"), 0);
   assert.throws(() => bridge.onStateFlush(null), /must be a function/);
 });

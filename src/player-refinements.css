@@ -360,6 +360,23 @@ input[type="range"] {
   color: var(--secondary);
   font-size: calc(var(--type-scale, 1) * 10.5px);
 }
+/* The existing lyric clock drives both lines. Container units keep each
+   translation within its own column, including after a native resize. */
+:root[data-motion="full"] .mini-lyrics > span {
+  container-type: inline-size;
+  text-overflow: clip;
+}
+:root[data-motion="full"] .mini-lyric-content {
+  display: block;
+  width: max-content;
+  transform: translateX(min(0px, calc((100cqw - 100%) * var(--glide, 0))));
+}
+.settings-scroll .lyric-themes > button {
+  min-width: 0;
+  padding-inline: 9px;
+  gap: 5px;
+  white-space: nowrap;
+}
 /* The 150px mini window leaves 45px above the transport. At 130% both
    lyric lines and both metadata lines must still fit beside the cover. */
 @media (max-height: 160px) {
@@ -372,7 +389,6 @@ input[type="range"] {
 :root[data-theme="light"] .app-shell.mini-window {
   --text: #242a35;
   --secondary: #5d6675;
-  --muted: #697383;
   --line: #18203a24;
 }
 :root[data-theme="light"] .mini-window .titlebar {

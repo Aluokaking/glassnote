@@ -99,8 +99,8 @@
         radial-gradient(ellipse 60px 57% at 99% 28%, #ffcff491, transparent),
         linear-gradient(166deg, #c1f7ff59, transparent 24% 77%, #aaaaff6e);
     }
-    #track { overflow: clip; overflow-clip-margin: 4px; }
-    #track.scrolling {
+    #track, #secondary { overflow: clip; overflow-clip-margin: 4px; }
+    .scrolling {
       mask-image: linear-gradient(90deg, var(--start) 0, black 16px calc(100% - 16px), var(--end) 100%);
     }
     #primary {
@@ -120,10 +120,9 @@
       line-height: 1.24;
       color: #f1f6ff;
       text-shadow: 0 1px 2px #030c20de, 0 1px 4px #02071c80;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
-    #secondary:empty { display: none; }
+    #translation { width: max-content; margin-inline: auto; }
+    #secondary:has(#translation:empty) { display: none; }
 
     /* Reserve room for the toolbar only during interaction. Even at 48px
        the primary line keeps its full size in the 700 x 128 window. */
@@ -205,6 +204,51 @@
       transition: opacity 140ms ease-out, transform 240ms var(--spring);
     }
     #font-size-readout[data-visible] { opacity: 1; transform: none; }
+    /* A milky core holds the ink over dark wallpaper. Keep the outer bevel
+       translucent and the shadow inside the transparent window margins. */
+    body[data-theme="light"] { color: #192c43; }
+    body[data-theme="light"] .glass {
+      background:
+        radial-gradient(ellipse 20px 65% at 0 44%, #ffffffcc, transparent),
+        radial-gradient(ellipse 24px 60% at 100% 62%, #e0faff9c, transparent),
+        radial-gradient(ellipse 50% 50% at 23% -12%, #fff, transparent),
+        radial-gradient(ellipse 43% 45% at 75% 115%, #ffffffcd, transparent),
+        linear-gradient(112deg, #c1eaff55, transparent 30% 70%, #f7dcff4d),
+        linear-gradient(#ffffffa6, #fcfeffdf 25%, #eff6ffde 72%, #dae9fbb0);
+      box-shadow:
+        inset 0 1px 2px #fff, inset 0 -1px 1px #ffffffea,
+        inset 0 -4px 9px #819bc333, inset 0 0 4px #fff,
+        0 0 0 1px #36496a1f, 0 2px 3px #132a4d30, 0 5px 6px -5px #101e4061;
+    }
+    body[data-theme="light"] .glass::before {
+      background:
+        radial-gradient(85% 115% at 12% 0, #fff 16%, transparent 68%),
+        radial-gradient(74% 130% at 94% 100%, #fff 12%, transparent 63%),
+        linear-gradient(115deg, #bcecffc9, #ffffff66 42%, #ffffffba 65%, #ffebfc);
+    }
+    body[data-theme="light"] #lyric-glass::after {
+      background: linear-gradient(150deg, #fff, transparent 24% 75%, #fff),
+        radial-gradient(ellipse 80px 100% at 5% 75%, #a6dcff91, transparent);
+    }
+    body[data-theme="light"] #primary { filter: drop-shadow(0 1px 0 #ffffffba); }
+    body[data-theme="light"] .ink {
+      background-image: linear-gradient(90deg, #00665f, #00617a calc(var(--edge) - .045em), #17253d calc(var(--edge) + .045em));
+    }
+    body[data-theme="light"] #secondary { color: #30445f; text-shadow: 0 1px 1px #ffffffad; font-weight: 600; }
+    body[data-theme="light"] #handle { color: #425979; }
+    body[data-theme="light"] i { background: linear-gradient(transparent, #48617e55, transparent); }
+    body[data-theme="light"] button:not(#play) {
+      background: linear-gradient(155deg, #ffffffd6, #ffffff56 60%, #d1e6ff77);
+      box-shadow: inset 0 1px 1px white, inset 0 -1px 1px #658ab523, 0 1px 3px #29446726;
+    }
+    body[data-theme="light"] button:not(#play):hover:not(:disabled) { background-color: white; }
+    body[data-theme="light"] button[data-action="close"]:hover { color: #bc2345; }
+    body[data-theme="light"] #play {
+      color: white;
+      background: linear-gradient(155deg, #208b91, #005a70);
+      box-shadow: inset 0 1px 1px #fff9, 0 2px 4px #09304c47;
+    }
+    body[data-theme="light"] button:focus-visible { outline-color: #005a70; }
     svg { width: 17px; height: 17px; fill: currentColor; pointer-events: none; }
     .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     @media (prefers-reduced-motion: reduce) {
@@ -219,7 +263,7 @@
   <main id="lyric-glass" class="glass">
     <div id="lines">
       <div id="track"><div id="primary" class="ink">GlassNote</div></div>
-      <div id="secondary">播放音乐，跟随歌词</div>
+      <div id="secondary"><div id="translation">播放音乐，跟随歌词</div></div>
     </div>
   </main>
   <div id="controls" class="glass" role="toolbar" aria-label="桌面歌词">
@@ -245,6 +289,7 @@
     const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
     const primary = document.getElementById("primary");
     const secondary = document.getElementById("secondary");
+    const translation = document.getElementById("translation");
     const controls = document.getElementById("controls");
     const play = document.getElementById("play");
     const smaller = controls.querySelector('[data-action="font-down"]');
@@ -258,6 +303,9 @@
     let progress = 0;
     let width = 0;
     let viewport = 0;
+    let translationOverflow = 0;
+    let translationOffset = 0;
+    let lineProgress = 0;
     let animation = 0;
     let fontSize = 28;
     let readoutTimer = 0;
@@ -285,16 +333,31 @@
         track.style.setProperty("--start", offset > 0 ? "transparent" : "black");
         track.style.setProperty("--end", offset < overflow ? "transparent" : "black");
       }
+      const glide = document.body.classList.contains("reduced") || motionQuery.matches
+        ? 0 : Math.max(0, Math.min(1, (lineProgress - .1) / .8));
+      const shift = translationOverflow * glide;
+      if (shift !== translationOffset) {
+        translationOffset = shift;
+        translation.style.transform = "translateX(" + (-shift) + "px)";
+      }
+      if (translationOverflow) {
+        secondary.style.setProperty("--start", shift > 0 ? "transparent" : "black");
+        secondary.style.setProperty("--end", shift < translationOverflow ? "transparent" : "black");
+      }
     }
     // The scroll viewport stays at the target size throughout a line change.
     const observer = new ResizeObserver(() => {
       width = primary.getBoundingClientRect().width;
       viewport = track.getBoundingClientRect().width;
       track.classList.toggle("scrolling", width > viewport);
+      translationOverflow = Math.max(0, translation.getBoundingClientRect().width - secondary.getBoundingClientRect().width);
+      secondary.classList.toggle("scrolling", translationOverflow > 0);
       follow();
     });
     observer.observe(track);
     observer.observe(primary);
+    observer.observe(secondary);
+    observer.observe(translation);
 
     function fill(element, fraction) {
       const value = (fraction * 100).toFixed(2) + "%";
@@ -302,12 +365,14 @@
         element.style.setProperty("--progress", value);
     }
     function paint(words, position, fraction) {
+      lineProgress = fraction;
       let advancing = false;
       if (words?.length) {
         let sung = 0;
         let total = 0;
         words.forEach(({ start, duration }, i) => {
-          const ratio = position < start ? 0 : position >= start + duration ? 1 : (position - start) / duration;
+          // Zero-length punctuation stays inline without a timed sweep.
+          const ratio = position < start ? 0 : !duration || position >= start + duration ? 1 : (position - start) / duration;
           const unit = units[i];
           if (unit.ratio !== ratio) {
             unit.ratio = ratio;
@@ -376,9 +441,11 @@
     });
     motionQuery.addEventListener("change", () => {
       if (motionQuery.matches) stopMotion();
+      follow();
     });
 
-    api.onUpdate(({ text, secondary: sub, words, position, playing, fontSize: nextFontSize, progress: fraction, duration, reduceMotion }) => {
+    api.onUpdate(({ theme, text, secondary: sub, words, position, playing, fontSize: nextFontSize, progress: fraction, duration, reduceMotion }) => {
+      if (document.body.dataset.theme !== theme) document.body.dataset.theme = theme;
       // A different timing map or word split can still display the same line.
       const regrouped = words?.length && (previousWords?.length !== words.length ||
         words.some((word, i) => word.text !== previousWords[i].text));
@@ -404,7 +471,7 @@
       play.classList.toggle("playing", playing);
       const label = playing ? "暂停" : "播放";
       if (play.title !== label) play.title = label;
-      if (secondary.textContent !== sub) secondary.textContent = sub;
+      if (translation.textContent !== sub) translation.textContent = sub;
       primary.classList.toggle("ink", !words?.length);
       if (words?.length) {
         if (regrouped) {

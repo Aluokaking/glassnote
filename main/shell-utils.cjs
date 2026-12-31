@@ -147,20 +147,29 @@ function sanitizeTrack(track, localFiles = new Map(), { pending, fromDisk } = {}
 function sanitizeState(value, localFiles = new Map(), restore) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const state = {};
+  let selected = Number.isSafeInteger(value.currentIndex) ? value.currentIndex : -1;
+  const queue = Array.isArray(value.queue) ? value.queue : [];
+  if (value.currentId != null && String(queue[selected]?.id) !== String(value.currentId))
+    selected = queue.findIndex(track => String(track?.id) === String(value.currentId));
+  // Keep a contiguous window around a late selection, including duplicate IDs.
+  const start = selected >= MAX_TRACKS && selected < queue.length
+    ? Math.min(queue.length - MAX_TRACKS, selected - Math.floor(MAX_TRACKS / 2)) : 0;
   for (const key of TRACK_LISTS) {
-    if (Array.isArray(value[key]))
-      state[key] = value[key]
-        .slice(0, MAX_TRACKS)
-        .map((track) => sanitizeTrack(track, localFiles, restore))
-        .filter(Boolean);
+    if (!Array.isArray(value[key])) continue;
+    const offset = key === "queue" ? start : 0;
+    const list = [];
+    for (let i = offset; i < Math.min(value[key].length, offset + MAX_TRACKS); i++) {
+      const track = sanitizeTrack(value[key][i], localFiles, restore);
+      if (!track) continue;
+      if (key === "queue" && i === selected) state.currentIndex = list.length;
+      list.push(track);
+    }
+    state[key] = list;
   }
   if (["number", "string"].includes(typeof value.currentId))
     state.currentId = id(value.currentId);
-  if (Number.isSafeInteger(value.currentIndex))
-    state.currentIndex = Math.max(
-      -1,
-      Math.min(MAX_TRACKS - 1, value.currentIndex),
-    );
+  if (Number.isSafeInteger(value.currentIndex) && state.currentIndex === undefined)
+    state.currentIndex = -1;
   if (Number.isFinite(value.position))
     state.position = Math.max(0, Math.min(24 * 3600, value.position));
   if (typeof value.shuffle === "boolean") state.shuffle = value.shuffle;
@@ -170,6 +179,8 @@ function sanitizeState(value, localFiles = new Map(), restore) {
     state.preferences = {};
     if (["dark", "light", "system"].includes(p.theme))
       state.preferences.theme = p.theme;
+    if (["dark", "light", "follow"].includes(p.desktopLyricsTheme))
+      state.preferences.desktopLyricsTheme = p.desktopLyricsTheme;
     if (["classic", "hover-liquid", "liquid"].includes(p.materialTheme))
       state.preferences.materialTheme = p.materialTheme;
     if (["clear", "balanced", "frosted"].includes(p.glassPreset))
@@ -214,10 +225,14 @@ function sanitizeState(value, localFiles = new Map(), restore) {
 }
 
 /** Keep the private disk snapshot separate from the files authorized for playback. */
-async function restoreState(raw, { localFiles, stat, write }) {
+function restoreState(raw, { localFiles, stat, write, writePosition, checkpoint }) {
   const pending = new Map();
   const checking = new Map();
   let state = sanitizeState(raw, localFiles, { pending, fromDisk: true });
+  let snapshotId = text(raw?.snapshotId, 64);
+  if (checkpoint?.snapshotId === snapshotId && Number.isFinite(checkpoint.position) &&
+      checkpoint.currentId != null && checkpoint.currentId === state.queue?.[state.currentIndex]?.id)
+    state.position = sanitizeState({ position: checkpoint.position }).position;
 
   // Playback can overtake the background scan. Both paths check the file type,
   // including on subsequent range requests if the file has since changed.
@@ -245,18 +260,18 @@ async function restoreState(raw, { localFiles, stat, write }) {
     return checking.get(token);
   }
 
-  const queue = state.queue ?? [];
-  let current = queue[state.currentIndex];
-  if (state.currentId != null && String(current?.id) !== String(state.currentId))
-    current = queue.find((track) => String(track.id) === String(state.currentId));
-  if (current?.localPath) await statAudio(current.url.slice(AUDIO_URL.length));
-
   let restoration;
   function restoreRemaining() {
     if (restoration) return restoration;
     // A slow disk or network path shouldn't hold up the other seven slots.
     // Share the same scan between ready-to-show and the renderer's next read.
-    const tokens = pending.keys();
+    const current = state.queue?.[state.currentIndex];
+    const first = current?.localPath && current.url.slice(AUDIO_URL.length);
+    function* orderedTokens() {
+      if (first && pending.has(first)) yield first;
+      for (const token of pending.keys()) if (token !== first) yield token;
+    }
+    const tokens = orderedTokens();
     async function worker() {
       for (const token of tokens) await statAudio(token);
     }
@@ -292,7 +307,11 @@ async function restoreState(raw, { localFiles, stat, write }) {
       // explicit removals may delete them before the scan has completed.
       const removed = new Set(Array.isArray(input.removedLocalIds)
         ? input.removedLocalIds.slice(0, MAX_TRACKS).map(value => String(id(value))) : []);
-      const retained = removed.size ? state.local.filter(track => !removed.has(String(track.id))) : state.local;
+      const imports = new Map(local.slice(0, MAX_TRACKS)
+        .filter(track => isAudioPath(track?.localPath) && localFiles.get(localToken(track.localPath)) === track.localPath)
+        .map(track => [String(track.id), track]));
+      const retained = state.local.filter(track => !removed.has(String(track.id)))
+        .map(track => imports.get(String(track.id)) ?? track);
       const ids = new Set(retained.map((track) => String(track.id)));
       const added = local.slice(0, MAX_TRACKS).filter((track) => {
         const key = String(id(track?.id));
@@ -306,14 +325,25 @@ async function restoreState(raw, { localFiles, stat, write }) {
     // A position/volume-only save needn't sanitize and hash every path again.
     // The private in-memory library has already passed the same validation.
     if (!Array.isArray(local) && state.local) next.local = state.local;
-    const saved = write(next);
+    const revision = writePosition ? crypto.randomUUID() : "";
+    const saved = write(revision ? { ...next, snapshotId: revision } : next);
+    snapshotId = revision;
     state = next;
+    return saved;
+  }
+
+  function savePosition(position) {
+    const currentId = state.queue?.[state.currentIndex]?.id;
+    if (currentId == null || !Number.isFinite(position)) throw new Error("Invalid playback position");
+    const bounded = sanitizeState({ position }).position;
+    const saved = writePosition({ snapshotId, currentId, position: bounded });
+    state.position = bounded;
     return saved;
   }
 
   return {
     get preferences() { return state.preferences; },
-    load, save, statAudio, restoreRemaining,
+    load, save, savePosition, statAudio, restoreRemaining,
   };
 }
 

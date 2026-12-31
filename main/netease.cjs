@@ -292,80 +292,49 @@ function refreshLineEnds(rows) {
   });
 }
 
-// Some community-uploaded NetEase LRC tracks embed both original foreign lyrics
-// and Chinese translations inside lrc.lyric (either sharing the same timestamp
-// or alternating line-by-line) without providing a separate tlyric track.
+// Fold exact pairs first. A run of alternating lines is evidence for that
+// section only, even if credits or other verses use a different layout.
 function foldEmbeddedTranslations(rows) {
-  if (rows.length < 2) return rows;
-
-  // Pass 1: fold exact/near-identical timestamp bilingual pairs (e.g. [01:12.00]JP + [01:12.00]ZH).
+  const body = line => line && !LYRIC_CREDIT_RE.test(line.text);
+  const pair = (a, b) => body(a) && body(b) && hasForeignScript(a.text) &&
+    isChineseTranslationCandidate(b.text) && Math.abs(b.time - a.time) <= 12;
   const sameTime = [];
-  let foldedSameTime = false;
   for (let i = 0; i < rows.length; i++) {
-    const cur = rows[i];
-    const next = rows[i + 1];
-    if (
-      next &&
-      Math.abs(next.time - cur.time) <= 0.05 &&
-      cur.text !== next.text &&
-      !LYRIC_CREDIT_RE.test(cur.text) &&
-      !LYRIC_CREDIT_RE.test(next.text)
-    ) {
-      if (hasForeignScript(cur.text) && isChineseTranslationCandidate(next.text)) {
-        sameTime.push({ ...cur, translation: next.text });
-        foldedSameTime = true;
-        i++;
-        continue;
-      }
-      if (isChineseTranslationCandidate(cur.text) && hasForeignScript(next.text)) {
-        sameTime.push({ ...next, translation: cur.text });
-        foldedSameTime = true;
-        i++;
-        continue;
-      }
-    }
-    sameTime.push(cur);
-  }
-  if (foldedSameTime) return refreshLineEnds(sameTime);
-
-  // Pass 2: detect strictly alternating Foreign -> Chinese-only bilingual LRC tracks.
-  let bodyCount = 0;
-  let foreignCount = 0;
-  let chineseCount = 0;
-  let pairCount = 0;
-  for (let i = 0; i < rows.length; i++) {
-    const text = rows[i].text;
-    if (LYRIC_CREDIT_RE.test(text)) continue;
-    bodyCount++;
-    if (hasForeignScript(text)) foreignCount++;
-    else if (isChineseTranslationCandidate(text)) chineseCount++;
-  }
-  if (bodyCount < 6 || foreignCount < 3 || chineseCount < 3) return rows;
-  if (Math.min(foreignCount, chineseCount) / Math.max(foreignCount, chineseCount) < 0.55) {
-    return rows;
+    const a = rows[i], b = rows[i + 1];
+    if (b && b.time - a.time <= .05 && (pair(a, b) || pair(b, a))) {
+      sameTime.push(pair(a, b) ? { ...a, translation: b.text } : { ...b, translation: a.text });
+      i++;
+    } else sameTime.push(a);
   }
 
   const folded = [];
-  for (let i = 0; i < rows.length; i++) {
-    const cur = rows[i];
-    const next = rows[i + 1];
-    if (
-      next &&
-      !LYRIC_CREDIT_RE.test(cur.text) &&
-      !LYRIC_CREDIT_RE.test(next.text) &&
-      hasForeignScript(cur.text) &&
-      isChineseTranslationCandidate(next.text) &&
-      next.time - cur.time <= 12
-    ) {
-      pairCount++;
-      folded.push({ ...cur, translation: next.text });
-      i++;
-      continue;
+  for (let i = 0; i < sameTime.length;) {
+    let end = i;
+    while (!sameTime[end]?.translation && pair(sameTime[end], sameTime[end + 1])) end += 2;
+    // Keep an isolated English phrase in an otherwise Chinese verse intact.
+    if (end - i < 4) folded.push(sameTime[i++]);
+    else while (i < end) {
+      folded.push({ ...sameTime[i], translation: sameTime[i + 1].text });
+      i += 2;
     }
-    folded.push(cur);
   }
-  if (pairCount < 3 || pairCount * 2 < bodyCount * 0.65) return rows;
-  return refreshLineEnds(folded);
+  return folded.length === rows.length ? rows : refreshLineEnds(folded);
+}
+
+// Advance both sorted cursors on a match. Reserve an imminent, closer cue
+// for the next line instead of spending it on the first line in range.
+function matchCues(lines, cues) {
+  const matches = [];
+  let i = 0, j = 0;
+  while (i < lines.length && j < cues.length) {
+    const delta = cues[j].time - lines[i].time;
+    if (delta <= -.75) j++;
+    else if (delta >= .75) i++;
+    else if (j + 1 < cues.length && Math.abs(cues[j + 1].time - lines[i].time) < Math.abs(delta)) j++;
+    else if (i + 1 < lines.length && Math.abs(cues[j].time - lines[i + 1].time) < Math.abs(delta)) i++;
+    else matches[i++] = cues[j++].text;
+  }
+  return matches;
 }
 
 function parseLyrics(payload = {}) {
@@ -389,31 +358,13 @@ function parseLyrics(payload = {}) {
   const romanization = parseLrc(
     (lines === yrc && payload.yromalrc?.lyric) || payload.romalrc?.lyric || "",
   );
-  if (fromPlainLrc && !translation.length) {
-    lines = foldEmbeddedTranslations(lines);
-  }
-  // Both sources are sorted. Never rescan the entire translation for each line.
-  const matchText = (list) => {
-    let cursor = 0;
-    return (time) => {
-      while (cursor < list.length && list[cursor].time <= time - 0.75) cursor++;
-      let best, distance = 0.75;
-      for (let i = cursor; i < list.length && list[i].time < time + 0.75; i++) {
-        const delta = Math.abs(list[i].time - time);
-        if (delta < distance) {
-          best = list[i].text;
-          distance = delta;
-        }
-      }
-      return best;
-    };
-  };
-  const translated = matchText(translation);
-  const romanized = matchText(romanization);
-  return lines.map((line) => ({
+  if (fromPlainLrc) lines = foldEmbeddedTranslations(lines);
+  const translated = matchCues(lines, translation);
+  const romanized = matchCues(lines, romanization);
+  return lines.map((line, i) => ({
     ...line,
-    translation: line.translation || translated(line.time),
-    romanization: romanized(line.time),
+    translation: translated[i] || line.translation,
+    romanization: romanized[i],
   }));
 }
 
@@ -972,10 +923,10 @@ function createNeteaseClient(options = {}) {
           "NOT_FOUND",
         );
       const prefetched = tracks(raw.tracks);
-      const allIds = Array.isArray(raw.trackIds)
+      const allIds = Array.isArray(raw.trackIds) && raw.trackIds.length
         ? raw.trackIds.map((track) => Number(track.id)).filter((id) => id > 0)
         : prefetched.map((track) => track.id);
-      const start = Math.max(0, Number(args.offset) || 0);
+      const start = Math.max(0, Math.trunc(Number(args.offset) || 0));
       const wanted = allIds.slice(
         start,
         start + bounded(args.limit, 500, 2000),
@@ -986,8 +937,13 @@ function createNeteaseClient(options = {}) {
         const page = await songDetails(auth, missing.slice(i, i + 100));
         for (const track of page) byId.set(track.id, track);
       }
+      const playlist = normalizePlaylist(raw);
+      const total = Math.max(playlist.trackCount || 0, allIds.length);
+      const end = start + wanted.length;
       return {
-        playlist: normalizePlaylist(raw),
+        playlist: { ...playlist, trackCount: total },
+        total,
+        nextOffset: end < allIds.length ? end : null,
         tracks: wanted.map((id) => byId.get(id)).filter(Boolean),
       };
     },
@@ -1031,7 +987,14 @@ function createNeteaseClient(options = {}) {
       });
       const source = Array.isArray(response.data)
         ? response.data.find((item) => Number(item?.id) === id) : null;
-      const url = secureUrl(source?.url);
+      // Only an explicit no-source result for this song is skippable.
+      // Service errors, malformed payloads and transport failures must stop playback.
+      if (!source || (source.url !== null && typeof source.url !== "string") ||
+          (source.code != null && ![200, 403, 404, -110].includes(Number(source.code)) && !source.url))
+        throw new NeteaseError("网易云暂时无法提供播放地址，请稍后重试。", "INVALID_RESPONSE");
+      const url = secureUrl(source.url);
+      if (source.url && !url)
+        throw new NeteaseError("网易云返回了无效的播放地址。", "INVALID_RESPONSE");
       if (!url)
         throw new NeteaseError(
           "这首歌暂时无法播放，可能需要会员、登录或没有当前地区版权",
@@ -1099,7 +1062,9 @@ function createNeteaseClient(options = {}) {
     async likes(auth, args) {
       const uid = await userId(auth, args);
       const response = await eapi(auth, "/api/song/like/get", { uid });
-      return (response.ids || []).map(Number).filter((id) => id > 0);
+      if (!Array.isArray(response.ids))
+        throw new NeteaseError("喜欢的歌曲列表响应异常", "INVALID_RESPONSE");
+      return response.ids.map(positiveId);
     },
     async songs(auth, args) {
       const ids = (Array.isArray(args.ids) ? args.ids : [])

@@ -1,4 +1,4 @@
-# GlassNote v0.1.4
+# GlassNote v0.1.5
 
 [中文](#zh) · [English](#en)
 
@@ -14,7 +14,7 @@
 
 [四柱 Liquid Glass 应用图标](public/glassnote.png) 为 GlassNote 原创。
 
-**Windows 版修改时间为 2026-12-11 至 2026-12-30。**
+**Windows 版修改时间为 2026-12-11 至 2026-12-31。**
 
 - 将网络逻辑迁移到 Node.js CommonJS，使用 Electron 主进程处理网易云请求、官方网页登录会话、IPC、本地音频协议和状态保存。桌面界面用 React、TypeScript 和 CSS 重建，未将 SwiftUI、AppKit 或 AVFoundation 编入 Windows 程序。
 - 为亮色和暗色界面加入 Liquid Glass 歌曲右键菜单、轻盈液态模式及侧栏放大滑块。窗口外框与相邻控件采用同心圆角。
@@ -60,7 +60,7 @@ The desktop architecture and direct NetEase connection logic derive from [youshe
 
 The [four-bar Liquid Glass icon](public/glassnote.png) is an original design created for GlassNote.
 
-**Windows modifications span 2026-12-11 through 2026-12-30.**
+**Windows modifications span 2026-12-11 through 2026-12-31.**
 
 - Ported networking to Node.js CommonJS. The Electron main process handles NetEase requests, the official web login session, IPC, the local audio protocol and saved state. The interface was rebuilt in React, TypeScript and CSS. The Windows binary includes no SwiftUI, AppKit or AVFoundation code.
 - Added a Liquid Glass track context menu, hover-liquid mode and a magnifying sidebar glider in light and dark themes. The window and adjacent controls use concentric corners.

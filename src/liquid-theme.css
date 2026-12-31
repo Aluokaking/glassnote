@@ -8,8 +8,6 @@
     var(--bg);
 }
 :root[data-theme="light"] .app-shell[data-material-theme$="liquid"] {
-  --secondary: #616977;
-  --muted: #747e8e;
   /* Leave white for the specular highlights and keep the canvas cool under artwork. */
   background:
     radial-gradient(ellipse at 5% 8%, #c7d4ec70, transparent 48%),

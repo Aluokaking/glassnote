@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { bridge, messageOf, sameTrack } from "./bridge";
-import { afterStablePlayback, createPlayback, isLocalTrack, QueueOrder, warmTrack } from "./preload-cache";
+import { afterStablePlayback, createPlayback, isLocalTrack, QueueOrder, UnavailableTrack, warmTrack } from "./preload-cache";
 import { onVisibilityChange, windowHidden } from "./window-visibility";
 import type { DesktopLyricsState, Track, Preferences, RepeatMode, SavedState, StreamResult } from "./types";
 export const defaultPreferences: Preferences = {
@@ -29,12 +29,14 @@ export const defaultPreferences: Preferences = {
   desktopLyrics: false,
   desktopLyricsLocked: false,
   desktopLyricsFontSize: 28,
+  desktopLyricsTheme: "dark",
   reduceMotion: false,
   closeToTray: false,
 };
 const MIN_FONT_SCALE = 85;
 const MAX_FONT_SCALE = 130;
 const FONT_SCALE_STEP = 5;
+const MAX_UNAVAILABLE = 5;
 
 function normalizeFontScale(value: unknown): number {
   const scale = Number(value);
@@ -58,8 +60,21 @@ function readModes(state: SavedState) {
   } as const;
 }
 
+function repairLocal(track: Track, imports: Map<string, Track>) {
+  const restored = imports.get(String(track.id));
+  if (!restored?.url || !isLocalTrack(restored) || (track.url && track.localPath)) return track;
+  return { ...track, localPath: restored.localPath, url: restored.url };
+}
+
+function repairList(list: Track[], imports: Map<string, Track>) {
+  const updated = list.map(track => repairLocal(track, imports));
+  return updated.some((track, i) => track !== list[i]) ? updated : list;
+}
+
 function appendUnique(list: Track[], additions: Track[]) {
   if (!additions.length) return list;
+  const imports = new Map(additions.filter(isLocalTrack).map(track => [String(track.id), track]));
+  if (imports.size) list = repairList(list, imports);
   const ids = new Set(list.map((track) => String(track.id)));
   const added = additions.filter(({ id }) => {
     if (ids.has(String(id))) return false;
@@ -94,6 +109,7 @@ interface Player {
   recent: Track[];
   local: Track[];
   preferences: Preferences;
+  resolvedTheme: "dark" | "light";
   reduceMotion: boolean;
   playing: boolean;
   buffering: boolean;
@@ -127,7 +143,7 @@ interface Player {
   importMusic(): Promise<Track[]>;
   removeLocal(track: Track): void;
   notify(message: string, kind?: ToastKind): void;
-  setRemoteLiked(tracks: Track[]): void;
+  setRemoteLiked(tracks: Track[], before?: Track[]): void;
 }
 const PlayerContext = createContext<Player | null>(null);
 export function usePlayer() {
@@ -172,7 +188,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Player["toast"]>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const positionRef = useRef(0);
-  const nextRef = useRef<() => void>(() => {});
+  const nextRef = useRef<(skipped: number) => boolean>(() => false);
+  const automatic = useRef<number | undefined>(undefined);
+  const playNextSlot = useRef<number | undefined>(undefined);
   const currentRef = useRef<Track | null>(null);
   const queueRef = useRef<Track[]>([]);
   const prefsRef = useRef(preferences);
@@ -246,10 +264,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setDuration(stream.duration || currentRef.current?.duration || 0);
       },
       started(track) {
+        automatic.current = undefined;
         setRecent((items) => items[0] === track ? items :
           [track, ...items.filter((t) => !sameTrack(t, track))].slice(0, 200));
       },
       failed(error) {
+        const skipped = automatic.current;
+        automatic.current = undefined;
+        if (skipped !== undefined && error instanceof UnavailableTrack && navigator.onLine) {
+          const count = skipped + 1;
+          if (count < Math.min(MAX_UNAVAILABLE, queueRef.current.length - 1) && nextRef.current(count)) return;
+          if (count > 1) error = new Error(`连续 ${count} 首歌曲无法播放，已暂停。`);
+        }
         setPlaying(false);
         setBuffering(false);
         cancelPreloads();
@@ -268,11 +294,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const onPause = () => { if (a.paused) setPlaying(false); };
     const ended = () => {
       if (!a.ended || !source.requested || !currentRef.current) return;
-      if (repeatRef.current === "one" || (repeatRef.current === "all" && queueRef.current.length === 1)) {
+      if ((repeatRef.current === "one" && playNextSlot.current === undefined) ||
+          (repeatRef.current === "all" && queueRef.current.length === 1)) {
         a.currentTime = 0;
         updatePosition(0);
         void source.resume(currentRef.current);
-      } else nextRef.current();
+      } else nextRef.current(0);
     };
     const waiting = () => { if (!a.paused && a.src && source.requested && a.readyState < 3) setBuffering(true); };
     const canPlay = () => { if (a.src && a.readyState >= 3) setBuffering(false); };
@@ -367,15 +394,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const finishRestore = useCallback((state: SavedState) => {
     // Only enrich the live lists. A late snapshot must not undo playback,
     // queue edits, likes, or imports/removals made while files were checked.
-    const files = new Map<string, string>();
+    const files = new Map<string, Track>();
     for (const list of [state.local, state.queue, state.liked, state.recent]) {
       for (const track of list ?? []) {
-        if (track.url && track.localPath) files.set(track.url, track.localPath);
+        if (isLocalTrack(track) && (track.localPath || !files.has(String(track.id))))
+          files.set(String(track.id), track);
       }
     }
     const hydrate = (track: Track) => {
-      const localPath = !track.localPath && track.url && files.get(track.url);
-      return localPath ? { ...track, localPath } : track;
+      const restored = files.get(String(track.id));
+      if (!track.localPath && track.url && restored && !restored.url) {
+        const { url, ...metadata } = track;
+        return metadata;
+      }
+      return repairLocal(track, files);
     };
     const hydrateList = (list: Track[]) => {
       const updated = list.map(hydrate);
@@ -399,7 +431,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!localRestorePending) return;
     let cancelled = false;
-    void bridge.loadState().then(state => {
+    void bridge.loadState(true).then(state => {
       if (!cancelled && !state.localRestorePending) finishRestore(state);
     }).catch(() => { if (!cancelled) setLocalRestorePending(false); });
     return () => { cancelled = true; };
@@ -434,57 +466,59 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       delete root.dataset.fontScale;
     };
   }, [preferences.fontScale]);
+  const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const resolvedTheme = preferences.theme === "system" ? (systemDark ? "dark" : "light") : preferences.theme;
   useEffect(() => {
-    const theme =
-      preferences.theme === "system"
-        ? matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light"
-        : preferences.theme;
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.motion = reduceMotion
-      ? "reduce"
-      : "full";
     const media = matchMedia("(prefers-color-scheme: dark)");
-    const change = () => {
-      if (preferences.theme === "system")
-        document.documentElement.dataset.theme = media.matches
-          ? "dark"
-          : "light";
-    };
+    const change = () => setSystemDark(media.matches);
+    change();
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
-  }, [preferences.theme, reduceMotion]);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+    document.documentElement.dataset.motion = reduceMotion ? "reduce" : "full";
+  }, [resolvedTheme, reduceMotion]);
   const snapshot = useMemo(() => ({
     preferences, queue, currentId: current?.id, currentIndex: queueIndex,
     liked, recent, shuffle, repeat,
   }), [preferences, queue, current?.id, queueIndex, liked, recent, shuffle, repeat]);
   const savedSnapshot = useRef<typeof snapshot | null>(null);
+  const saveFailed = useRef(false);
   const writeSnapshot = useEffectEvent(async () => {
     const includeLocal = savedLocal.current !== local;
-    if (!dirty.current && savedSnapshot.current === snapshot && !includeLocal) return;
+    const structural = savedSnapshot.current !== snapshot || includeLocal;
+    if (!dirty.current && !structural) return true;
     // Consume changes before the IPC so edits made during a write remain dirty.
     dirty.current = false;
-    savedSnapshot.current = snapshot;
-    if (includeLocal) savedLocal.current = local;
     try {
-      await bridge.saveState({
-        ...snapshot,
-        position: positionRef.current,
-        ...(includeLocal ? { local } : {}),
-        ...(includeLocal && localRestorePending ? {
-          localRestorePending: true, removedLocalIds: [...removedDuringRestore.current],
-        } : {}),
-      });
+      if (!structural && current) {
+        await bridge.savePosition(positionRef.current);
+      } else {
+        await bridge.saveState({
+          ...snapshot,
+          position: positionRef.current,
+          ...(includeLocal ? { local } : {}),
+          ...(includeLocal && localRestorePending ? {
+            localRestorePending: true, removedLocalIds: [...removedDuringRestore.current],
+          } : {}),
+        });
+        savedSnapshot.current = snapshot;
+        if (includeLocal) savedLocal.current = local;
+      }
+      saveFailed.current = false;
+      return true;
     } catch {
       dirty.current = true;
-      if (includeLocal && savedLocal.current === local) savedLocal.current = null;
+      if (!saveFailed.current) notify("无法保存播放状态，请检查磁盘空间和写入权限。");
+      saveFailed.current = true;
+      return false;
     }
   });
   // Coalesce rapid slider/queue edits during a write. A shutdown flush waits
   // for the latest snapshot too, without keeping a debounce timer alive.
   const preferenceSave = useRef<number | undefined>(undefined);
-  const writing = useRef<Promise<void> | null>(null);
+  const writing = useRef<Promise<boolean> | null>(null);
   const saveAgain = useRef(false);
   const save = useEffectEvent(() => {
     window.clearTimeout(preferenceSave.current);
@@ -494,11 +528,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return writing.current;
     }
     writing.current = (async () => {
+      let success;
       do {
         saveAgain.current = false;
-        await writeSnapshot();
+        success = await writeSnapshot();
       } while (saveAgain.current);
       writing.current = null;
+      return success;
     })();
     return writing.current;
   });
@@ -554,10 +590,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       track: Track,
       newQueue?: Track[],
       selectedIndex?: number,
-      { autoplay = true, step = false }: { autoplay?: boolean; step?: boolean } = {},
+      { autoplay = true, step = false, skipped }: { autoplay?: boolean; step?: boolean; skipped?: number } = {},
     ) => {
       const source = playback.current;
       if (!source) return;
+      automatic.current = skipped;
+      if (newQueue || !sameTrack(currentRef.current, track)) playNextSlot.current = undefined;
       startOffset.current = 0;
       setTrial(false);
       const resume = sameTrack(currentRef.current, track) && !newQueue ? positionRef.current : 0;
@@ -588,25 +626,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [cancelPreloads, order, updatePosition],
   );
   const pause = useCallback(() => {
+    automatic.current = undefined;
     samplePosition();
     playback.current?.pause();
     cancelPreloads(true);
     setPlaying(false);
     setBuffering(false);
   }, [cancelPreloads, samplePosition]);
-  const next = useCallback(() => {
+  const advance = useCallback((skipped?: number) => {
     const q = queueRef.current;
-    if (!q.length) return;
+    if (!q.length) return false;
     const nextIndex = order.advance(q.length, queueIndexRef.current, shuffleRef.current, repeatRef.current);
     if (nextIndex < 0) {
       pause();
       if (audio.current?.src) audio.current.currentTime = 0;
       updatePosition(0);
-      return;
+      return false;
     }
-    void play(q[nextIndex], q, nextIndex, { step: true });
+    void play(q[nextIndex], q, nextIndex, { step: true, skipped });
+    return true;
   }, [order, pause, play, updatePosition]);
-  nextRef.current = next;
+  nextRef.current = advance;
+  const next = useCallback(() => { advance(); }, [advance]);
   const previous = useCallback(() => {
     const q = queueRef.current;
     const previousIndex = shuffleRef.current ? order.previous(queueIndexRef.current) : undefined;
@@ -626,6 +667,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [order, play, updatePosition]);
   const resume = useCallback(() => {
+    automatic.current = undefined;
     if (currentRef.current) void playback.current?.resume(currentRef.current);
   }, []);
   const toggle = useCallback(() => {
@@ -788,6 +830,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     order.reset();
     cancelPreloads();
     shuffleRef.current = !shuffleRef.current;
+    if (shuffleRef.current && playNextSlot.current !== undefined)
+      order.insert(queueRef.current.length - 1, queueIndexRef.current, 1, true);
     setShuffle(shuffleRef.current);
   }, [cancelPreloads, order]);
   const cycleRepeat = useCallback(() => {
@@ -797,8 +841,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setRepeat(repeatRef.current);
   }, [cancelPreloads]);
   const addQueue = useCallback((tracks: Track[], insertNext = false) => {
+    if (!tracks.length) return;
     const q = queueRef.current;
     const i = queueIndexRef.current;
+    if (insertNext && i >= 0) playNextSlot.current = i + 1;
     const updated = insertNext
       ? [...q.slice(0, i + 1), ...tracks, ...q.slice(i + 1)]
       : [...q, ...tracks];
@@ -820,6 +866,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const planned = index === currentIndex && updated.length && (wasPlaying || shuffleRef.current)
       ? order.advance(queueRef.current.length, currentIndex, shuffleRef.current, repeatRef.current) : -1;
     order.remove(index);
+    if (playNextSlot.current === index) playNextSlot.current = undefined;
+    else if (playNextSlot.current !== undefined && index < playNextSlot.current) playNextSlot.current--;
     queueRef.current = updated;
     setQueue(updated);
     if (index === currentIndex) {
@@ -849,6 +897,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [order, pause, play, updatePosition]);
   const clearQueue = useCallback(() => {
+    playNextSlot.current = undefined;
     order.reset();
     cancelPreloads();
     const current = currentRef.current;
@@ -858,8 +907,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queueIndexRef.current = current ? 0 : -1;
     setQueueIndex(queueIndexRef.current);
   }, [cancelPreloads, order]);
-  const setRemoteLiked = useCallback((tracks: Track[]) => {
-    setLiked((items) => appendUnique(items.filter(isLocalTrack), tracks));
+  const setRemoteLiked = useCallback((tracks: Track[], before?: Track[]) => {
+    setLiked(items => {
+      if (!before || items === before) return appendUnique(items.filter(isLocalTrack), tracks);
+      // A like or unlike may have completed while the batches were loading.
+      const old = new Set(before.map(track => String(track.id)));
+      const live = new Set(items.map(track => String(track.id)));
+      const retained = items.filter(track => isLocalTrack(track) || !old.has(String(track.id)));
+      return appendUnique(retained, tracks.filter(({ id }) => !old.has(String(id)) || live.has(String(id))));
+    });
   }, []);
   const toggleLike = useCallback(async (track: Track) => {
     const exists = likedIds.current.has(String(track.id));
@@ -883,6 +939,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (tracks.length) {
         for (const track of tracks) removedDuringRestore.current.delete(String(track.id));
         setLocal((list) => appendUnique(list, tracks));
+        const imports = new Map(tracks.map(track => [String(track.id), track]));
+        const repair = (list: Track[]) => repairList(list, imports);
+        setQueue(repair);
+        setLiked(repair);
+        setRecent(repair);
+        setCurrent(track => track && repairLocal(track, imports));
         notify(`已导入 ${tracks.length} 首本地音乐`, "local");
       }
       return tracks;
@@ -899,14 +961,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playbackClock = useMemo(() => ({ position, duration, clock, audio }), [position, duration, clock]);
   const player = useMemo<Player>(() => ({
     ready, current, queue, queueIndex, liked, isLiked, recent, local,
-    preferences, reduceMotion, playing, buffering, shuffle, repeat, trial, toast,
+    preferences, resolvedTheme, reduceMotion, playing, buffering, shuffle, repeat, trial, toast,
     desktopLyrics, toggleDesktopLyrics, lockDesktopLyrics, adjustDesktopLyricsFont, resetDesktopLyrics,
     play, toggle, pause, resume, next, previous, seek, seekBy, seekLyric,
     setVolume, toggleMute, setPreferences, toggleShuffle, cycleRepeat,
     addQueue, removeQueue, clearQueue, toggleLike, importMusic, removeLocal, notify, setRemoteLiked,
   }), [
     ready, current, queue, queueIndex, liked, isLiked, recent, local,
-    preferences, reduceMotion, playing, buffering, shuffle, repeat, trial, toast,
+    preferences, resolvedTheme, reduceMotion, playing, buffering, shuffle, repeat, trial, toast,
     desktopLyrics, toggleDesktopLyrics, lockDesktopLyrics, adjustDesktopLyricsFont, resetDesktopLyrics,
     play, toggle, pause, resume, next, previous, seek, seekBy, seekLyric,
     setVolume, toggleMute, setPreferences, toggleShuffle, cycleRepeat,

@@ -17,6 +17,7 @@ interface TimelineOptions {
   playing: boolean;
   position: number;
   reduceMotion?: boolean;
+  horizontal?: boolean;
 }
 
 interface TimedWord {
@@ -98,6 +99,7 @@ export function useLyricTimeline({
   playing,
   position,
   reduceMotion,
+  horizontal,
 }: TimelineOptions) {
   const [active, setActive] = useState(-1);
   const cached = useRef<{
@@ -118,6 +120,12 @@ export function useLyricTimeline({
       return Infinity;
     }
 
+    if (horizontal && container.current && !reduceMotion) {
+      const line = lines[next];
+      const fraction = line ? (time - line.time) / lineDuration(line, lines[lower]?.time) : 0;
+      const glide = Math.max(0, Math.min(1, (fraction - .1) / .8));
+      container.current.style.setProperty("--glide", glide.toFixed(4));
+    }
     const row = cached.current.row?.isConnected
       ? cached.current.row
       : next >= 0
@@ -161,7 +169,7 @@ export function useLyricTimeline({
     }
 
     return delay;
-  }, [active, container, lines, clock, position]);
+  }, [active, container, lines, clock, position, horizontal, reduceMotion]);
 
   useLayoutEffect(() => {
     for (const { element } of cached.current.words) {

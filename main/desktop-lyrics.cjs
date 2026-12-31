@@ -21,6 +21,7 @@ const line = (value) => typeof value === "string" ? value.slice(0, 2048) : "";
 // A frame contains lyrics only, never a track object, artwork or audio URL.
 function sanitizeFrame(data) {
   const frame = {
+    theme: data.theme === "light" ? "light" : "dark",
     text: line(data.text),
     secondary: line(data.secondary) || line(data.translation) || line(data.next),
     playing: data.playing === true,
@@ -32,7 +33,7 @@ function sanitizeFrame(data) {
   if (Number.isFinite(data.position)) frame.position = data.position;
   if (frame.position !== undefined && Array.isArray(data.words) && data.words.length <= 256) {
     frame.words = data.words.filter((word) => typeof word?.text === "string" &&
-      Number.isFinite(word.start) && Number.isFinite(word.duration) && word.duration > 0)
+      Number.isFinite(word.start) && Number.isFinite(word.duration) && word.duration >= 0)
       .map(({ text, start, duration }) => ({ text: text.slice(0, 128), start, duration }));
   }
   return frame;

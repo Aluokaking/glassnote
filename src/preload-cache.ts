@@ -9,6 +9,7 @@ export function isLocalTrack(track: Track) {
 }
 
 type Stream = StreamResult & { cached?: boolean };
+export class UnavailableTrack extends Error {}
 interface PlaybackEvents {
   resolve(track: Track, fresh: boolean): Promise<Stream>;
   position(): number;
@@ -95,10 +96,11 @@ export function createPlayback(audio: HTMLAudioElement, events: PlaybackEvents) 
       let fallback: string | undefined;
       if (mode !== "resume") {
         events.starting(resumePosition);
-        if (!track.url && isLocalTrack(track)) throw new Error("找不到本地音频文件，请检查文件位置或重新导入。");
+        if (!track.url && isLocalTrack(track)) throw new UnavailableTrack("找不到本地音频文件，请检查文件位置或重新导入。");
         const stream: Stream = track.url ? { url: track.url } : await events.resolve(track, fresh);
         if (generation !== token) return;
-        if (!stream.url) throw new Error(stream.message || "当前账号暂无这首歌曲的播放权限。");
+        if (stream.unavailable) throw new UnavailableTrack(stream.message || "当前账号暂无这首歌曲的播放权限。");
+        if (!stream.url) throw new Error(stream.message || "暂时无法获取播放地址，请重试。");
         if (stream.cached && !fresh) retry = track;
         events.loaded(stream);
         if (stream.allowAudioCapture || stream.url.startsWith("glassnote-local://audio/")) {

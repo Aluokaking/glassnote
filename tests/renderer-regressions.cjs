@@ -69,7 +69,18 @@ async function main() {
       ipcMain.handle("glassnote:api", async (_event, action, args = {}) => {
         if (action === "home" || action === "discover") return { playlists: [], tracks: fixtures.tracks };
         if (action === "profile") return control.profile;
-        if (action === "library") { control.libraryCalls++; return []; }
+        if (action === "library") { control.libraryCalls++; return [{ id: 333, name: "喜欢的现场录音" }]; }
+        if (action === "likes") return [fixtures.preview.id];
+        if (action === "songs") {
+          await control.likesReady;
+          return [fixtures.preview];
+        }
+        if (action === "playlist") {
+          const total = 601;
+          const tracks = Array.from({ length: Math.min(args.limit, total - args.offset) },
+            (_, i) => ({ ...fixtures.preview, id: 8000 + args.offset + i, name: "Song " + (1 + args.offset + i) }));
+          return { playlist: { id: 333, name: "喜欢的现场录音", trackCount: total }, tracks, total };
+        }
         if (action === "search") {
           if (args.keywords === "Alpha" && args.offset > 0) { control.moreCalls++; return new Promise(resolve => { control.pendingSearchResolve = resolve; }); }
           if (args.keywords === "Alpha") return { playlists: [], tracks: [fixtures.a], total: 2 };
@@ -102,7 +113,11 @@ async function main() {
     await page.waitForFunction(() => !!window.glassnote && window.__regressionAudio?.length > 0 && document.querySelector(".bottom-metadata strong")?.textContent === "Local A");
     await page.waitForFunction(() => document.documentElement.dataset.theme === "light" && document.documentElement.dataset.motion === "reduce");
     assert.equal((await page.evaluate(() => window.glassnote.loadState())).currentIndex, 2);
+    assert.equal(await page.evaluate(() => window.glassnote.version), require("../package.json").version);
     passed.push("saved currentIndex, position, theme and reduced motion restored");
+    const smallText = () => page.locator(".app-shell").evaluate(node =>
+      getComputedStyle(node).getPropertyValue("--muted").trim());
+    assert.equal(await smallText(), "#626c7d");
 
     const getBounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
     const initialBounds = await getBounds();
@@ -307,9 +322,18 @@ async function main() {
     assert.equal((await media()).paused, true, "restoration does not autoplay");
     passed.push("saved current song/index and preferences survive renderer restart without autoplay");
 
-    await app.evaluate(() => { globalThis.__rendererRegression.profile = { userId: 12345, nickname: "Fixture User", avatarUrl: "" }; });
+    await app.evaluate(() => {
+      const control = globalThis.__rendererRegression;
+      control.likesReady = new Promise(resolve => { control.releaseLikes = resolve; });
+      control.profile = { userId: 12345, nickname: "Fixture User", avatarUrl: "" };
+    });
     await page.reload();
     await page.locator(".account-button strong").filter({ hasText: "Fixture User" }).waitFor();
+    await page.locator(".sidebar-library").getByRole("button", { name: "我的歌单", exact: true }).click();
+    await page.locator('.media-card[title="喜欢的现场录音"]').waitFor();
+    await app.evaluate(() => globalThis.__rendererRegression.releaseLikes());
+    await page.getByRole("button", { name: "返回", exact: true }).click();
+    passed.push("playlists are usable while favorites metadata is still loading");
     await page.locator(".quick-card.daily").click();
     await page.getByRole("heading", { name: "每日推荐", exact: true }).waitFor();
     await page.locator(".sidebar-library").getByRole("button", { name: "本地音乐", exact: true }).click();
@@ -478,6 +502,8 @@ async function main() {
     await page.evaluate(() => window.glassnote.window("mini"));
     await page.locator(".app-shell.mini-window").waitFor();
     await page.locator(".mini-lyric-original").filter({ hasText: "Inside preview" }).waitFor();
+    assert.equal(await smallText(), "#626c7d");
+    passed.push("light mode keeps the same small-text contrast in the main and mini windows");
     await checkWindowCorners(app, page, ".mini-window .bottom-player");
     assert.equal(await page.locator(".mini-lyric-secondary").textContent(), "试听片段内的同步翻译");
     assert.equal((await media()).paused, true, "opening mini lyrics keeps playback paused");
@@ -504,15 +530,39 @@ async function main() {
     await page.evaluate(scale => { document.documentElement.style.setProperty("--type-scale", scale); const audio = window.__regressionAudio[0]; audio.currentTime = 5; audio.dispatchEvent(new Event("timeupdate")); }, miniScale);
     await page.waitForFunction(() => document.querySelector(".mini-lyrics")?.dataset.activeLine === "1");
     assert.equal(await page.locator(".mini-lyrics .lyric-unit:not(.upcoming)").count(), 0);
-    await page.evaluate(() => window.glassnote.window("mini"));
-    await page.waitForFunction(() => !document.querySelector(".app-shell")?.classList.contains("mini-window"));
+    await page.keyboard.press("Control+,");
+    await page.locator(".settings-modal").waitFor();
+    assert.equal(await page.locator(".app-shell.mini-window").count(), 0);
+    assert.ok(await page.evaluate(() => innerWidth >= 980));
+    await page.locator(".settings-sidebar button").filter({ hasText: "歌词" }).click();
+    const appearance = page.getByRole("group", { name: "桌面歌词外观" });
+    await appearance.getByRole("button", { name: "跟随应用" }).click();
+    await page.waitForFunction(async () => (await window.glassnote.loadState()).preferences.desktopLyricsTheme === "follow");
+    await page.keyboard.press("Escape");
+    await page.locator(".settings-modal").waitFor({ state: "detached" });
+    passed.push("Ctrl+, restores the main window before showing settings and desktop lyrics appearance persists");
     assert.equal(await page.locator(".mini-lyrics").count(), 0, "the mini timeline unmounts after returning to the main window");
     passed.push("red playback progress and mini lyrics preserve preview offset, translation, word progress, paused seeking and minimum-size layout");
 
     await sendMedia("play");
     await waitPlaying(a.url);
+    await page.getByRole("button", { name: "歌词侧栏", exact: true }).click();
+    await page.locator(".inspector .lyrics-wrap").waitFor();
     await page.locator(".bottom-metadata").click();
     await page.getByTestId("immersive-player").waitFor();
+    assert.equal(await page.locator(".desktop-body").evaluate(node => node.inert), true);
+    assert.equal(await page.locator(".inspector .lyrics-wrap").count(), 0);
+    await immersivePlayer.getByRole("button", { name: "专注歌词", exact: true }).click();
+    await page.keyboard.press("Control+,");
+    await page.locator(".settings-modal").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".settings-modal").waitFor({ state: "detached" });
+    await page.locator(".immersive-player.stage-focus").waitFor();
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat: true })));
+    assert.equal(await page.locator(".immersive-player.stage-focus").count(), 1);
+    await page.keyboard.press("Escape");
+    await page.locator(".immersive-player.stage-focus").waitFor({ state: "detached" });
+    passed.push("the covered inspector suspends its timeline and Escape reaches settings before focused lyrics");
     await immersivePlayer.getByRole("slider", {name: "音量", exact: true}).focus();
     await page.keyboard.press("Control+,");
     const settingsDialog = page.getByRole("dialog", { name: "设置", exact: true });
@@ -536,7 +586,14 @@ async function main() {
     assert.equal(observed.src, beforeSettingsKey.src);
     assert.ok(observed.time >= beforeSettingsKey.time);
     await page.keyboard.press("Escape");
+    // An additional key event while the closing dialog is still visible
+    // must not dismiss the player beneath it.
+    await page.evaluate(() => {
+      if (!document.querySelector(".modal-backdrop.is-closing")) throw new Error("missing settings exit");
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
     await settingsDialog.waitFor({ state: "detached" });
+    assert.equal(await page.locator(".immersive-player.is-closing").count(), 0);
     assert.equal(await page.getByTestId("immersive-player").isVisible(), true, "Escape closes only settings and keeps the underlying player open");
     assert.equal((await media()).paused, false);
     passed.push("settings retain keyboard focus during playback; Space toggles its switch and Escape closes only settings");
@@ -572,6 +629,54 @@ async function main() {
     assert.ok(await searchInput.evaluate(el => document.activeElement === el));
     passed.push("volume slider focus allows settings, Escape and search shortcuts");
     passed.push("list and fullscreen artist credits open the correct artist, restore the titlebar and keep the same audio playing");
+    await page.locator(".inspector .lyrics-wrap").waitFor();
+    await page.getByRole("button", { name: "关闭歌词", exact: true }).click();
+    await sendMedia("pause");
+    await waitPaused();
+    await page.waitForFunction(() => document.documentElement.dataset.motion === "full");
+    await page.evaluate(() => window.glassnote.window("mini"));
+    await page.locator(".mini-lyrics").waitFor();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(420, 150));
+    await page.waitForFunction(() => innerWidth === 420);
+    for (const [time, fraction] of [[15, 0], [19, .5], [23, 1]]) {
+      await page.evaluate(time => {
+        const audio = window.__regressionAudio[0];
+        audio.currentTime = time;
+        audio.dispatchEvent(new Event("timeupdate"));
+      }, time);
+      await page.waitForFunction(value => {
+        const host = document.querySelector(".mini-lyrics");
+        return host.dataset.activeLine === "2" && Number(host.style.getPropertyValue("--glide")) === value;
+      }, fraction);
+      const offsets = await page.locator(".mini-lyric-content").evaluateAll(nodes => nodes.map(node => {
+        const area = node.parentElement.getBoundingClientRect(), text = node.getBoundingClientRect();
+        return { offset: area.left - text.left, overflow: text.width - area.width };
+      }));
+      assert.equal(offsets.length, 2);
+      for (const { offset, overflow } of offsets) {
+        assert.ok(overflow > 0 && Math.abs(offset - fraction * overflow) < 1, JSON.stringify(offsets));
+      }
+    }
+    const [overlay] = await Promise.all([
+      app.waitForEvent("window"), page.evaluate(() => window.glassnote.desktopLyrics.toggle(true)),
+    ]);
+    await overlay.locator('body[data-theme="light"]').waitFor();
+    await page.keyboard.press("Control+,");
+    await darkTheme.click();
+    await overlay.locator('body[data-theme="dark"]').waitFor();
+    await page.evaluate(() => window.glassnote.desktopLyrics.toggle(false));
+    await page.keyboard.press("Escape");
+    await settingsDialog.waitFor({ state: "detached" });
+    passed.push("both mini lyric lines glide within bounds and the open desktop overlay follows app appearance");
+    await page.locator(".sidebar-playlists .nav-item").filter({ hasText: "喜欢的现场录音" }).click();
+    await page.locator(".detail-stats").filter({ hasText: "601 首歌曲" }).waitFor();
+    assert.equal(await page.locator(".detail-page .track-row").count(), 601);
+    await page.locator(".detail-hero .primary-button").click();
+    await page.waitForFunction(async () => (await window.glassnote.loadState()).queue.length === 601);
+    const saved = await page.evaluate(() => window.glassnote.loadState());
+    assert.equal(saved.queue.at(-1).id, 8600);
+    assert.deepEqual(saved.liked.map(track => track.id), [preview.id]);
+    passed.push("Play All queues 601 songs and the account likes list wins over a playlist named 喜欢");
     assert.deepEqual(errors, [], "renderer emitted no uncaught JavaScript errors");
     console.log(JSON.stringify({ rendererRegressions: "passed", productionRenderer: true, networkRequired: false, checks: passed }, null, 2));
   } catch (error) {

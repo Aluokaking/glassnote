@@ -69,6 +69,7 @@ async function mount(t, initial, options = {}) {
   const { PlayerProvider, usePlayer, usePlaybackClock } = providerModule({
     loadState: async () => initial,
     saveState: async state => { saved.push(state); },
+    savePosition: async position => { saved.push({ position }); },
     onMediaKey: () => () => {},
     onStateFlush(handler) { flush = handler; return () => { flush = undefined; }; },
     desktopLyrics: { state: async () => ({ open: false, locked: false }), onCommand: () => () => {}, onState: () => () => {} },
@@ -100,6 +101,133 @@ async function mount(t, initial, options = {}) {
 }
 
 const track = id => ({ id, name: "Song " + id, duration: 180, artwork: "" });
+
+test("automatic playback skips only unavailable tracks and stops on network errors or explicit clicks", async t => {
+  const queue = [1, 2, 3, 4, 5].map(track);
+  const attempts = [];
+  const app = await mount(t, { queue, currentIndex: 0 }, {
+    async api(action, args) {
+      if (action !== "stream") return;
+      attempts.push(args.id);
+      if (args.id === 2) return { url: "", unavailable: true, message: "No rights" };
+      if (args.id === 4) throw new Error("offline");
+      return { url: "stream" + args.id };
+    },
+  });
+  await act(async () => app.player.resume());
+  await act(async () => app.audio.end());
+  assert.deepEqual(attempts, [1, 2, 3]);
+  assert.equal(app.player.current.id, 3);
+  assert.equal(app.player.playing, true);
+  assert.equal(app.player.toast, null);
+  await act(async () => app.audio.end());
+  assert.deepEqual(attempts, [1, 2, 3, 4]);
+  assert.equal(app.player.toast.message, "offline");
+  assert.equal(app.player.playing || app.player.buffering, false);
+  await act(async () => app.player.play(queue[1], queue, 1));
+  assert.deepEqual(attempts, [1, 2, 3, 4, 2]);
+  assert.equal(app.player.current.id, 2);
+  assert.equal(app.player.toast.message, "No rights");
+});
+
+test("automatic advancement bounds consecutive failures even in repeat-all", async t => {
+  let attempts = 0;
+  const app = await mount(t, { queue: Array.from({ length: 12 }, (_, i) => track(i)), currentIndex: 0 }, {
+    async api(action) {
+      if (action !== "stream") return;
+      if (++attempts > 10) throw new Error("unbounded");
+      return attempts === 1 ? { url: "first" } : { url: "", unavailable: true };
+    },
+  });
+  await act(async () => app.player.resume());
+  await act(async () => app.audio.end());
+  assert.equal(attempts, 6);
+  assert.equal(app.player.playing || app.player.buffering, false);
+  assert.match(app.player.toast.message, /连续 5 首/);
+});
+
+for (const shuffle of [true, false]) test("Play Next overrides repeat-one once, shuffle=" + shuffle, async t => {
+  const app = await mount(t, { queue: [track(1), track(2)], currentIndex: 1, shuffle, repeat: "one" });
+  await act(async () => app.player.resume());
+  await act(async () => app.player.addQueue([track(3)], true));
+  await act(async () => app.player.removeQueue(0));
+  await act(async () => app.audio.end());
+  assert.equal(app.player.current.id, 3);
+  assert.equal(app.player.repeat, "one");
+  await act(async () => app.audio.end());
+  assert.equal(app.player.current.id, 3);
+  assert.equal(app.player.playing, true);
+  await act(async () => app.player.addQueue([track(4)], true));
+  await act(async () => app.player.removeQueue(2));
+  await act(async () => app.audio.end());
+  assert.equal(app.player.current.id, 3);
+});
+
+test("an older likes response preserves local files and newer likes and unlikes", async t => {
+  const local = track("local-favorite");
+  const before = [local, track(2), track(3)];
+  const app = await mount(t, { liked: before });
+  await act(async () => app.player.toggleLike(track(2)));
+  await act(async () => app.player.toggleLike(track(4)));
+  await act(async () => app.player.setRemoteLiked([track(2), track(5)], before));
+  assert.deepEqual(app.player.liked.map(song => song.id), [4, local.id, 5]);
+  await act(async () => app.player.setRemoteLiked([]));
+  assert.deepEqual(app.player.liked, [local]);
+});
+
+test("re-import repairs unresolved local copies in place without changing queue selection", async t => {
+  const file = track("local-a");
+  const restored = { ...file, localPath: "a.wav", url: "glassnote-local://audio/a" };
+  const app = await mount(t, {
+    queue: [file, track(2), file], currentIndex: 2, local: [file], liked: [file], recent: [file],
+  }, { importFiles: async () => [restored] });
+  await act(async () => app.player.resume());
+  assert.match(app.player.toast.message, /重新导入/);
+  await act(async () => { await app.player.importMusic(); });
+  for (const list of [app.player.local, app.player.liked, app.player.recent]) assert.deepEqual(list, [restored]);
+  assert.deepEqual(app.player.queue, [restored, track(2), restored]);
+  assert.equal(app.player.queueIndex, 2);
+  assert.deepEqual(app.player.current, restored);
+  await act(async () => app.player.resume());
+  assert.equal(app.audio.src, restored.url);
+  assert.equal(app.calls.some(call => call.action === "stream"), false);
+});
+
+test("foreground timeupdates only checkpoint position every 15 seconds for a 5000-track queue", async t => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const app = await mount(t, { queue: Array.from({ length: 5000 }, (_, i) => track(i)), currentIndex: 3000 });
+  await act(async () => app.player.resume());
+  const initial = app.saved.length;
+  const tick = time => act(async () => {
+    now = time * 1000;
+    app.audio.currentTime = time;
+    app.audio.emit("timeupdate");
+  });
+  for (const time of [14, 15, 16, 29, 30]) await tick(time);
+  assert.deepEqual(app.saved.slice(initial), [{ position: 15 }, { position: 30 }]);
+  await act(async () => app.player.addQueue([track(6000)]));
+  assert.equal(app.saved.at(-1).queue.length, 5001);
+  assert.equal(app.saved.at(-1).position, 30);
+});
+
+test("a failed save stays dirty, reports only once and gives flush a real success result", async t => {
+  let blocked = true;
+  const writes = [];
+  const app = await mount(t, {}, { async saveState(state) {
+    if (blocked) throw new Error("disk full");
+    writes.push(state);
+  } });
+  await act(async () => app.player.addQueue([track(1)]));
+  assert.match(app.player.toast.message, /无法保存/);
+  await act(async () => app.player.notify(""));
+  await act(async () => { assert.equal(await app.flush(), false); });
+  assert.equal(app.player.toast, null);
+  blocked = false;
+  await act(async () => { assert.equal(await app.flush(), true); });
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].queue, [track(1)]);
+});
 
 test("the provider restores duplicate slots, honors repeat modes and stays idle until playback", async t => {
   const queue = [track(1), track(2), track(1)];

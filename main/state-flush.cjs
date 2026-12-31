@@ -15,7 +15,7 @@ function readJson(file) {
   return { value: {} };
 }
 
-function createStateWriter(writeJson, lastJson) {
+function createStateWriter(writeJson, lastJson, writePositionJson) {
   let chain = Promise.resolve();
 
   function save(snapshot) {
@@ -30,6 +30,12 @@ function createStateWriter(writeJson, lastJson) {
     return chain;
   }
 
+  function savePosition(checkpoint) {
+    const json = JSON.stringify(checkpoint);
+    chain = chain.catch(() => {}).then(() => writePositionJson(json));
+    return chain;
+  }
+
   async function drain() {
     let pending;
     do {
@@ -38,7 +44,7 @@ function createStateWriter(writeJson, lastJson) {
     } while (pending !== chain);
   }
 
-  return { save, drain };
+  return { save, savePosition, drain };
 }
 
 /** Request the current renderer snapshot before draining queued disk writes. */
@@ -47,9 +53,9 @@ function createStateFlusher({ requestSnapshot, drainWrites, timeout = 1500 }) {
   let pending = null;
   let inFlight = null;
 
-  function acknowledge(requestId) {
+  function acknowledge(requestId, success = true) {
     if (!pending || requestId !== pending.id) return false;
-    pending.finish(true);
+    pending.finish(success === true);
     return true;
   }
 

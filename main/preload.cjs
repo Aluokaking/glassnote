@@ -9,8 +9,9 @@ const subscribe = (channel, handler) => {
 };
 contextBridge.exposeInMainWorld("glassnote", {
   api: (action, args = {}) => ipcRenderer.invoke("glassnote:api", action, args),
-  loadState: () => ipcRenderer.invoke("glassnote:state:load"),
+  loadState: (waitForLocal) => ipcRenderer.invoke("glassnote:state:load", waitForLocal === true),
   saveState: (state) => ipcRenderer.invoke("glassnote:state:save", state),
+  savePosition: (position) => ipcRenderer.invoke("glassnote:state:position", position),
   login: () => ipcRenderer.invoke("glassnote:login"),
   logout: () => ipcRenderer.invoke("glassnote:logout"),
   importFiles: () => ipcRenderer.invoke("glassnote:import"),
@@ -31,8 +32,8 @@ contextBridge.exposeInMainWorld("glassnote", {
     if (typeof handler !== "function")
       throw new TypeError("State flush listener must be a function");
     const wrapped = (_event, requestId) => {
-      void Promise.resolve().then(handler).catch(() => {}).then(() =>
-        ipcRenderer.invoke("glassnote:state:flushed", requestId),
+      void Promise.resolve().then(handler).then(result => result !== false, () => false).then(success =>
+        ipcRenderer.invoke("glassnote:state:flushed", requestId, success),
       ).catch(() => {});
     };
     ipcRenderer.on("glassnote:state:flush", wrapped);
@@ -42,5 +43,5 @@ contextBridge.exposeInMainWorld("glassnote", {
   version:
     (typeof process !== "undefined" && Array.isArray(process.argv)
       ? process.argv.find((arg) => arg.startsWith("--glassnote-version="))?.slice("--glassnote-version=".length)
-      : "") || "0.1.4",
+      : "") || "Dev",
 });

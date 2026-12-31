@@ -46,7 +46,9 @@ function installFixtures({ ipcMain, session }, queue) {
     if (action === "profile") return { userId: 77, nickname: "小满" };
     if (action === "library") return ["喜欢的音乐", "周末慢歌", "深夜散步", "雨天听爵士", "公路旅行"].map((name, i) => ({ id: 200 + i, name }));
     if (action === "home" || action === "discover") return { playlists, tracks: tracks.slice(0, 12) };
-    if (action === "playlist") return { playlist: playlists[0], tracks: payload.id === 200 ? [tracks[2]] : tracks };
+    if (action === "likes") return [tracks[2].id];
+    if (action === "songs") return tracks.filter(track => payload.ids.includes(track.id));
+    if (action === "playlist") return { playlist: playlists[0], tracks };
     if (action === "lyrics") return [{ time: 0, text: "月亮与潮汐" }];
     return [];
   });

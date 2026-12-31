@@ -114,6 +114,7 @@ const appIcon = () =>
     "glassnote.png",
   );
 const stateFile = () => path.join(app.getPath("userData"), "state.json");
+const positionFile = () => path.join(app.getPath("userData"), "position.json");
 const geometryFile = () => path.join(app.getPath("userData"), "window.json");
 
 async function atomicWrite(file, json) {
@@ -574,21 +575,27 @@ function installIpc() {
       );
     }
     if (action !== "stream") return client.call(action, args);
-    return client.call(action, args).then((stream) =>
-      audioCdn.test(stream.url) ? { ...stream, allowAudioCapture: true } : stream);
+    return client.call(action, args).then(
+      stream => audioCdn.test(stream.url) ? { ...stream, allowAudioCapture: true } : stream,
+      error => {
+        // Electron drops custom Error fields across invoke().
+        if (error.code === "NO_PLAYABLE_SOURCE")
+          return { url: "", unavailable: true, message: error.message };
+        throw error;
+      },
+    );
   });
   // Return the startup snapshot immediately. The renderer's follow-up read
   // can then wait for the scan instead of polling the whole library over IPC.
-  let initialLoad = true;
-  handle("glassnote:state:load", async () => {
-    if (!initialLoad) await stateStore.restoreRemaining();
-    initialLoad = false;
+  handle("glassnote:state:load", async (waitForLocal) => {
+    if (waitForLocal === true) await stateStore.restoreRemaining();
     return stateStore.load();
   });
-  handle("glassnote:state:flushed", (requestId) =>
-    Number.isSafeInteger(requestId) && stateFlusher.acknowledge(requestId),
+  handle("glassnote:state:flushed", (requestId, success) =>
+    Number.isSafeInteger(requestId) && stateFlusher.acknowledge(requestId, success === true),
   );
   handle("glassnote:state:save", stateStore.save);
+  handle("glassnote:state:position", stateStore.savePosition);
   handle("glassnote:login", login);
   handle("glassnote:logout", async () => {
     if (authWindow && !authWindow.isDestroyed()) authWindow.close();
@@ -656,7 +663,9 @@ function installIpc() {
       }
       case "state":
         return currentWindowState();
+      case "restore":
       case "mini": {
+        if (action === "restore" && !mini) return currentWindowState();
         if (!mini) {
           if (isFullscreen()) {
             setFullscreen(false);
@@ -781,7 +790,9 @@ function createWindow() {
     if (closePending) return;
     closePending = true;
     const window = mainWindow;
-    void stateFlusher.flush().catch((error) => {
+    void stateFlusher.flush().then(success => {
+      if (!success) console.warn("State save was not confirmed before closing.");
+    }).catch((error) => {
       console.error("Could not save state before closing:", error.message);
     }).finally(() => {
       closePending = false;
@@ -815,7 +826,9 @@ else {
     }
     event.preventDefault();
     if (quitPending) return;
-    quitPending = stateFlusher.flush().catch((error) => {
+    quitPending = stateFlusher.flush().then(success => {
+      if (!success && mainWindow) console.warn("State save was not confirmed before quitting.");
+    }).catch((error) => {
       console.error("Could not save state before quitting:", error.message);
     }).finally(() => {
       quitReady = true;
@@ -834,11 +847,14 @@ else {
     .then(async () => {
       geometry = readJson(geometryFile()).value || {};
       const { value, json } = readJson(stateFile());
-      stateWriter = createStateWriter((text) => atomicWrite(stateFile(), text), json);
-      stateStore = await restoreState(value, {
+      stateWriter = createStateWriter(text => atomicWrite(stateFile(), text), json,
+        text => atomicWrite(positionFile(), text));
+      stateStore = restoreState(value, {
         localFiles,
         stat: fsp.stat,
         write: stateWriter.save,
+        writePosition: stateWriter.savePosition,
+        checkpoint: readJson(positionFile()).value,
       });
       authSession = session.fromPartition("persist:glassnote-netease");
       authSession.setPermissionRequestHandler(

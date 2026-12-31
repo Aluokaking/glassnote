@@ -122,7 +122,6 @@
 /* Keep small labels readable on the pale list stripes and translucent sheets. */
 :root[data-theme="light"] .main-region :is(.track-list, .queue-panel, .search-form, .search-tabs) {
   --secondary: #596273;
-  --muted: #626c7d;
 }
 .main-region :is(.track-row.is-current .track-name, .queue-row.is-current .queue-track strong) {
   color: light-dark(#b71935, #ff8294);

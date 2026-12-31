@@ -76,7 +76,7 @@ test("saved artist links retain credit order, exclude invalid IDs and reject mis
   assert.equal(queue[1].artists, undefined);
 });
 
-test("startup verifies only the selected queue entry, then scans distinct files eight at a time", async () => {
+test("startup returns before disk checks, then prioritizes the selected file in an eight-worker scan", async () => {
   const tracks = Array.from({ length: 19 }, (_, id) => ({
     id, name: "歌曲 " + id, localPath: path.resolve(id + ".mp3"),
   }));
@@ -98,21 +98,63 @@ test("startup verifies only the selected queue entry, then scans distinct files 
       return { isFile: () => true };
     },
   });
-  assert.deepEqual(calls, [current.localPath]);
-  assert.equal(localFiles.size, 1);
+  assert.deepEqual(calls, []);
+  assert.equal(localFiles.size, 0);
   const initial = store.load();
   assert.equal(initial.position, 12);
   assert.equal(initial.preferences.theme, "light");
   assert.equal(initial.queue[0].name, tracks[0].name);
   assert.equal(initial.queue[0].localPath, undefined);
-  assert.equal(initial.queue[1].localPath, current.localPath);
+  assert.equal(initial.queue[1].localPath, undefined);
+  assert.equal(initial.queue[1].url, localUrl(current.localPath));
   assert.equal(initial.localRestorePending, true);
   await store.restoreRemaining();
+  assert.equal(calls[0], current.localPath);
   assert.equal(peak, 8);
   assert.equal(calls.length, tracks.length);
   assert.equal(localFiles.size, tracks.length);
   assert.equal(store.load().localRestorePending, undefined);
   assert.equal(store.load().queue[0].localPath, tracks[0].localPath);
+});
+
+test("a stalled current drive cannot delay shell creation, playback shares its asynchronous check", async () => {
+  const selected = { id: "local-a", localPath: path.resolve("a.wav") };
+  const later = { id: "local-b", localPath: path.resolve("b.wav") };
+  const gate = Promise.withResolvers();
+  const calls = [];
+  const store = restoreState({ queue: [later, selected], currentId: selected.id }, {
+    localFiles: new Map(),
+    async stat(file) {
+      calls.push(file);
+      if (file === selected.localPath) await gate.promise;
+      return { isFile: () => true };
+    },
+  });
+  assert.equal(typeof store.load, "function");
+  assert.equal(store.load().queue[1].localPath, undefined);
+  assert.equal(calls.length, 0);
+  const scan = store.restoreRemaining();
+  const request = store.statAudio(localToken(selected.localPath));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [selected.localPath, later.localPath]);
+  assert.equal(store.load().queue[0].localPath, later.localPath);
+  assert.equal(store.load().localRestorePending, true);
+  gate.resolve();
+  await scan;
+  assert.equal((await request).file, selected.localPath);
+  assert.equal(store.load().queue[1].localPath, selected.localPath);
+});
+
+test("the bounded queue retains the exact selected copy and its neighbors after trimming", () => {
+  const queue = Array.from({ length: 6100 }, (_, i) => ({ id: i % 5000, name: "slot " + i }));
+  const state = sanitizeState({ queue, currentIndex: 6000, currentId: 1000, position: 22 });
+  assert.equal(state.queue.length, 5000);
+  assert.equal(state.queue[state.currentIndex].name, "slot 6000");
+  assert.equal(state.queue[state.currentIndex + 1].name, "slot 6001");
+  assert.equal(state.position, 22);
+  queue[5812].id = 7001;
+  const byId = sanitizeState({ queue, currentId: 7001 });
+  assert.equal(byId.queue[byId.currentIndex].id, 7001);
 });
 
 test("concurrent startup readers share one scan and a stalled file cannot block later work", async () => {
@@ -167,6 +209,7 @@ test("an early save, import and close preserve pending history and newer rendere
   const restoring = store.restoreRemaining();
   const playing = store.statAudio(localToken(b.localPath));
   assert.equal(checks, 1);
+  await new Promise(resolve => setImmediate(resolve));
   const initial = store.load();
   assert.equal(initial.queue[0].localPath, a.localPath);
   assert.equal(initial.queue[1].localPath, undefined);
@@ -263,6 +306,14 @@ test("lyric stages and desktop lyric settings use a strict preference allowlist"
   for (const invalid of [null, "unknown", 1, ["auto"], {}, "true"]) {
     const preferences = { lyricStage: invalid, lyricGlass: invalid, desktopLyrics: invalid, desktopLyricsLocked: invalid };
     assert.deepEqual(sanitizeState({ preferences }).preferences, {});
+  }
+});
+
+test("desktop lyric appearance persists only dark, light or follow", () => {
+  for (const desktopLyricsTheme of ["dark", "light", "follow", "system", "", 1, true, null]) {
+    const value = sanitizeState({ preferences: { desktopLyricsTheme } });
+    assert.equal(value.preferences.desktopLyricsTheme,
+      ["dark", "light", "follow"].includes(desktopLyricsTheme) ? desktopLyricsTheme : undefined);
   }
 });
 

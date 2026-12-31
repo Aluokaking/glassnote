@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const { loadLikedTracks, loadPlaylist } = require("../src/library.ts");
 const {
   createNeteaseClient,
   encryptEapi,
@@ -194,6 +195,36 @@ test("YRC preserves punctuation and absolute word timing in seconds", () => {
   });
 });
 
+test("zero-duration YRC punctuation survives parsing between timed syllables", () => {
+  const [line] = parseLyrics({ yrc: { lyric: "[0,1000](0,500,0)甲(500,0,0)！(500,500,0)乙" } });
+  assert.equal(line.text, "甲！乙");
+  assert.equal(line.words.map(word => word.text).join(""), line.text);
+  assert.deepEqual(line.words.map(word => word.duration), [.5, 0, .5]);
+});
+
+test("mixed LRC folds independent alternating sections around exact pairs and partial translation", () => {
+  const lines = parseLyrics({
+    lrc: { lyric: [
+      "[00:01]First", "[00:02]第一句", "[00:03]Second", "[00:04]第二句",
+      "[00:05]同时", "[00:05]Together", "[00:06]作词：测试",
+      "[00:07]Third", "[00:08]第三句", "[00:09]Fourth", "[00:10]第四句",
+    ].join("\n") },
+    tlyric: { lyric: "[00:03]官方译文" },
+  });
+  assert.deepEqual(lines.map(line => line.translation), ["第一句", "官方译文", "同时", undefined, "第三句", "第四句"]);
+  assert.deepEqual(lines.map(line => line.end), [3, 5, 6, 7, 9, undefined]);
+});
+
+test("translation and romanization cues are spent once on the nearer of two lines", () => {
+  const lines = parseLyrics({
+    lrc: { lyric: "[00:01]First\n[00:01.4]Second\n[00:01.6]Third" },
+    tlyric: { lyric: "[00:01.39]唯一译文" },
+    romalrc: { lyric: "[00:01.05]One\n[00:01.60]Three" },
+  });
+  assert.deepEqual(lines.map(line => line.translation), [undefined, "唯一译文", undefined]);
+  assert.deepEqual(lines.map(line => line.romanization), ["One", undefined, "Three"]);
+});
+
 test("older karaoke offsets become real word times, with YRC taking priority", () => {
   const lyric = {
     lrc: { lyric: "[00:12.0]整句" },
@@ -382,6 +413,77 @@ test("playlist pages preserve ID order and fetch missing metadata in 100-song ba
   );
 });
 
+test("Play All assembles all 601 playlist slots in order across offset requests", async () => {
+  const ids = Array.from({ length: 601 }, (_, i) => i + 1);
+  const offsets = [];
+  const api = mockApi(({ uri, data }) => {
+    if (uri === "/api/v6/playlist/detail")
+      return response({ playlist: { id: 1, trackIds: ids.map(id => ({ id })) } });
+    assert.equal(uri, "/api/v3/song/detail");
+    if (!data) return response("");
+    const songs = JSON.parse(data.c);
+    assert.ok(songs.length <= 100);
+    return response({ songs: songs.reverse() });
+  });
+  const detail = await loadPlaylist((action, args) => {
+    offsets.push(args.offset);
+    return api.call(action, args);
+  }, 1);
+  assert.deepEqual(offsets, [0, 500]);
+  assert.equal(detail.total, 601);
+  assert.equal(detail.playlist.trackCount, 601);
+  assert.deepEqual(detail.tracks.map(track => track.id), ids);
+});
+
+test("playlist pagination advances past missing metadata and rejects a stuck offset", async () => {
+  const seen = [];
+  const detail = await loadPlaylist(async (_, { offset }) => {
+    seen.push(offset);
+    return { playlist: { trackCount: 1001 }, tracks: [{ id: offset + 1 }], nextOffset: offset + 500 };
+  }, 1);
+  assert.deepEqual(seen, [0, 500, 1000]);
+  assert.deepEqual(detail.tracks.map(track => track.id), [1, 501, 1001]);
+  await assert.rejects(loadPlaylist(async () => ({
+    playlist: { trackCount: 1001 }, tracks: [], nextOffset: 0,
+  }), 1), /分页/);
+});
+
+test("likes alone determine membership and order across metadata batches", async () => {
+  const ids = Array.from({ length: 605 }, (_, i) => 700 - i);
+  const api = mockApi(({ uri, data }) => {
+    if (uri === "/api/song/like/get") {
+      assert.equal(data.uid, 42);
+      return response({ ids: [...ids, ids[2]] });
+    }
+    assert.equal(uri, "/api/v3/song/detail");
+    if (!data) return response("");
+    const songs = JSON.parse(data.c);
+    assert.ok(songs.length <= 100);
+    return response({ songs: songs.reverse() });
+  }, { getCookie: async () => "MUSIC_U=test" });
+  const requests = [];
+  const result = await loadLikedTracks((action, args) => {
+    requests.push([action, args.ids?.length]);
+    return api.call(action, args);
+  }, 42, [{ id: 999 }], () => true);
+  assert.deepEqual(requests, [["likes", undefined], ["songs", 500], ["songs", 105]]);
+  assert.deepEqual(result.map(track => track.id), ids);
+});
+
+test("an invalid likes response or failed second batch cannot publish a partial collection", async () => {
+  const api = mockApi(() => response({ code: 200 }), { getCookie: async () => "MUSIC_U=test" });
+  await assert.rejects(api.call("likes", { uid: 42 }), { code: "INVALID_RESPONSE" });
+  const previous = [{ id: 17 }];
+  const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+  await assert.rejects(loadLikedTracks(async (action, args) => {
+    if (action === "likes") return ids;
+    if (args.ids[0] === 501) throw new Error("offline");
+    return args.ids.map(id => ({ id }));
+  }, 42, previous, () => true), /offline/);
+  assert.deepEqual(previous, [{ id: 17 }]);
+  assert.deepEqual(await loadLikedTracks(async () => [], 42, previous, () => true), []);
+});
+
 test("stream preserves preview state and returned quality without claiming full playback", async () => {
   const api = mockApi(({ data }) => {
     assert.equal(data.level, "lossless");
@@ -463,6 +565,14 @@ test("unavailable song returns explicit rights error and no invented URL", async
     api.call("stream", { id: 1 }),
     (error) => error.code === "NO_PLAYABLE_SOURCE",
   );
+});
+
+test("unexpected stream payloads and service failures are never classified as rights failures", async () => {
+  for (const data of [[], [{ id: 2, url: null }], [{ id: 1, code: 503, url: null }], [{ id: 1 }],
+    [{ id: 1, url: false }], [{ id: 1, url: 0 }], [{ id: 1, url: "invalid" }]]) {
+    const api = mockApi(() => response({ code: 200, data }));
+    await assert.rejects(api.call("stream", { id: 1 }), { code: "INVALID_RESPONSE" });
+  }
 });
 
 test("login-only actions reject before network calls", async () => {

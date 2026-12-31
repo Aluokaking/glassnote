@@ -859,7 +859,8 @@ export function DesktopLyricsControls() {
 /** Audio timeupdate events keep arriving in the tray. The transparent window
  * interpolates between them, so this window needs no background timer or RAF. */
 export function DesktopLyricsSync() {
-  const { current, playing, buffering, preferences, reduceMotion } = usePlayer();
+  const { current, playing, buffering, preferences, reduceMotion, resolvedTheme } = usePlayer();
+  const theme = preferences.desktopLyricsTheme === "follow" ? resolvedTheme : preferences.desktopLyricsTheme;
   const { clock, position } = usePlaybackClock();
   const { lines, loading, error } = useLyrics(current);
   const { desktopLyricsFontSize, lyricTranslation, lyricRomanization } = preferences;
@@ -877,6 +878,7 @@ export function DesktopLyricsSync() {
       cue.current = { line, words: line.words?.length ? line.words : estimateLyricProgress(line, next?.time) };
     }
     bridge.desktopLyrics.update({
+      theme,
       text: line?.text || current?.name || "GlassNote",
       secondary: (lyricTranslation && line?.translation) ||
         (lyricRomanization && line?.romanization) || next?.text ||
@@ -890,7 +892,7 @@ export function DesktopLyricsSync() {
       fontSize: desktopLyricsFontSize,
     });
   }, [current, clock, mediaPosition, lines, loading, error, playing, buffering, reduceMotion,
-    desktopLyricsFontSize, lyricTranslation, lyricRomanization]);
+    desktopLyricsFontSize, lyricTranslation, lyricRomanization, theme]);
   return null;
 }
 
@@ -903,6 +905,7 @@ function MiniLyrics() {
     container,
     lines,
     clock,
+    horizontal: true,
     playing: p.playing && !p.buffering,
     reduceMotion: p.reduceMotion,
     position,
@@ -934,11 +937,13 @@ function MiniLyrics() {
       title={error || [original, secondary].filter(Boolean).join("\n")}
     >
       <span className="mini-lyric-original" title={original} data-line={line ? active : undefined}>
-        {line
+        <span className="mini-lyric-content">{line
           ? <LyricText line={line} active nextTime={lines[active + 1]?.time} />
-          : original}
+          : original}</span>
       </span>
-      {secondary && <span className="mini-lyric-secondary" title={secondary}>{secondary}</span>}
+      {secondary && <span className="mini-lyric-secondary" title={secondary}>
+        <span className="mini-lyric-content">{secondary}</span>
+      </span>}
     </div>
   );
 }
@@ -1409,6 +1414,7 @@ function StageMiniBar({ onExitFocus }: { onExitFocus: () => void }) {
 
 export function ImmersivePlayer({
   surface,
+  settingsOpen,
   onClose,
   onArtist,
   closing = false,
@@ -1417,6 +1423,7 @@ export function ImmersivePlayer({
   onToggleFullscreen,
 }: {
   surface: RefObject<HTMLDivElement | null>;
+  settingsOpen: boolean;
   onClose: () => void;
   onArtist: (id: number) => void;
   closing?: boolean;
@@ -1448,16 +1455,16 @@ export function ImmersivePlayer({
   }, [mode, stageFocus]);
 
   useEffect(() => {
-    if (!focusActive) return;
+    if (!focusActive || settingsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.repeat) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       setStageFocus(false);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [focusActive]);
+  }, [focusActive, settingsOpen]);
 
   useEffect(() => {
     clearTimeout(idleTimer.current);

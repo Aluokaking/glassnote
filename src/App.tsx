@@ -58,6 +58,7 @@ import { usePlayer } from "./player";
 import { usePresence } from "./motion";
 import { syncWindowVisibility } from "./window-visibility";
 import { usePageCache } from "./usePageCache";
+import { loadLikedTracks, loadPlaylist } from "./library";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { QualitySelect } from "./QualitySelect";
 import { LiquidTheme, useLiquidLayout } from "./LiquidTheme";
@@ -269,6 +270,7 @@ export default function App() {
   const { data: cachedDetail, error: detailError, loading: detailLoading, load: fetchDetail, reset: resetDetails } = usePageCache<PlaylistDetail>(detailKey, 12);
   const [library, setLibrary] = useState<Playlist[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
+  const [likesLoading, setLikesLoading] = useState(false);
   const [libraryError, setLibraryError] = useState("");
   const [radioTracks, setRadioTracks] = useState<Track[]>([]);
   const [radioLoading, setRadioLoading] = useState(false);
@@ -455,38 +457,34 @@ export default function App() {
     if (!p.ready) return;
     if (!profile) {
       setLibrary([]);
+      setLibraryLoading(false);
+      setLikesLoading(false);
+      setLibraryError("");
       return;
     }
     let active = true;
     setLibraryLoading(true);
+    setLikesLoading(true);
     setLibraryError("");
-    bridge
-      .api<Playlist[]>("library", { uid: profile.userId })
-      .then((items) => {
-        if (!active) return;
-        setLibrary(items);
-        const favorites =
-          items.find((x) => x.name.includes("喜欢")) ?? items[0];
-        if (favorites)
-          bridge
-            .api<PlaylistDetail>("playlist", { id: favorites.id })
-            .then((data) => {
-              if (active) p.setRemoteLiked(data.tracks);
-            })
-            .catch(() => {});
-      })
-      .catch((e) => {
-        if (active) setLibraryError(messageOf(e));
-      })
-      .finally(() => {
-        if (active) setLibraryLoading(false);
-      });
+    const before = p.liked;
+    // A large favorites collection can need many batches. Show playlists as
+    // soon as their own request finishes, independent of those batches.
+    void bridge.api<Playlist[]>("library", { uid: profile.userId })
+      .then(items => { if (active) setLibrary(items); })
+      .catch(e => { if (active) setLibraryError(messageOf(e)); })
+      .finally(() => { if (active) setLibraryLoading(false); });
+    void loadLikedTracks(bridge.api, profile.userId, before, () => active)
+      .then(tracks => { if (active && tracks) p.setRemoteLiked(tracks, before); })
+      .catch(() => { if (active) p.notify("喜欢的歌曲同步失败，已保留本地收藏。"); })
+      .finally(() => { if (active) setLikesLoading(false); });
     return () => {
       active = false;
     };
   }, [profile?.userId, libraryGeneration, p.ready, p.setRemoteLiked]);
   const loadDetail = useCallback(() => {
-    if (detailKey) void fetchDetail(() => bridge.api<PlaylistDetail>(route.page, { id: route.id }));
+    const id = route.id;
+    if (detailKey && id != null) void fetchDetail(() => route.page === "playlist"
+      ? loadPlaylist(bridge.api, id) : bridge.api<PlaylistDetail>(route.page, { id }));
   }, [detailKey, fetchDetail, route.page, route.id]);
   useEffect(loadDetail, [loadDetail, accountRevision]);
   const clearSearch = () => {
@@ -534,11 +532,20 @@ export default function App() {
     const key = e.key.toLowerCase();
     if (command && key === ",") {
       e.preventDefault();
-      if (!e.repeat) setSettings((v) => !v);
+      if (e.repeat) return;
+      if (windowState.mini) {
+        void bridge.window("restore").then(state => {
+          if (state.mini) return;
+          setWindowState(state);
+          setSettings(true);
+        }).catch(error => p.notify(messageOf(error)));
+      } else setSettings(v => !v);
       return;
     }
     if (settings) return;
     if (key === "escape") {
+      // One keypress dismisses one layer, including during the dialog's exit.
+      if (e.repeat || settingsPresence.mounted) return;
       if (immersive) closeImmersive();
       else if (!windowState.mini) setPanel(null);
       return;
@@ -1054,7 +1061,8 @@ export default function App() {
                   : "每一首，都值得用心听。")}
             </p>
             <div className="detail-stats">
-              {detail.tracks.length} 首歌曲 ·{" "}
+              {detail.total ?? detail.tracks.length} 首歌曲
+              {detail.total != null && detail.total > detail.tracks.length && `（可读取 ${detail.tracks.length} 首）`} ·{" "}
               {detailMinutes}{" "}
               分钟
               {detail.playlist.playCount
@@ -1111,7 +1119,7 @@ export default function App() {
             onAlbum={openAlbum}
             onArtist={openArtist}
           />
-        ) : libraryLoading ? (
+        ) : likesLoading ? (
           <Loading />
         ) : (
           <EmptyState
@@ -1339,7 +1347,7 @@ export default function App() {
         </div>
       </div>
       {!windowState.mini && (
-        <div className="desktop-body">
+        <div className="desktop-body" inert={immersiveOpen}>
           <aside className="sidebar">
             <div className="sidebar-top">
               <span className="sidebar-label">GlassNote 音乐</span>
@@ -1520,7 +1528,7 @@ export default function App() {
                         <X size={18} />
                       </IconButton>
                     </div>
-                    <Lyrics />
+                    {!immersivePresence.mounted && <Lyrics />}
                   </>
                 )}
               </aside>
@@ -1540,6 +1548,7 @@ export default function App() {
       {immersivePresence.mounted && !windowState.mini && (
         <ImmersivePlayer
           surface={immersiveSurface}
+          settingsOpen={settingsPresence.mounted}
           onClose={closeImmersive}
           onArtist={(id) => {
             closeImmersive();
@@ -1980,6 +1989,20 @@ function SettingsModal({
                 )}
                 <h4>桌面歌词</h4>
                 {toggle("显示桌面歌词", "窗口最小化或收至托盘后，歌词仍会同步。", "desktopLyrics", p.toggleDesktopLyrics)}
+                <h4>桌面歌词外观</h4>
+                <div className="theme-options lyric-themes" role="group" aria-label="桌面歌词外观">
+                  {([
+                    { value: "dark", label: "深色", icon: <Moon /> },
+                    { value: "light", label: "珍珠浅色", icon: <Sun /> },
+                    { value: "follow", label: "跟随应用", icon: <Monitor /> },
+                  ] as const).map(({ value, label, icon }) => {
+                    const selected = p.preferences.desktopLyricsTheme === value;
+                    return <button key={value} aria-pressed={selected} className={selected ? "selected" : ""}
+                      onClick={() => p.setPreferences({ desktopLyricsTheme: value })}>
+                      {icon}<span>{label}</span>{selected && <Check size={14} />}
+                    </button>;
+                  })}
+                </div>
                 {toggle("锁定桌面歌词", "鼠标穿透歌词窗口。可从顶栏或托盘解锁。", "desktopLyricsLocked",
                   () => p.lockDesktopLyrics(!p.desktopLyrics.locked))}
                 <div className="settings-row">
